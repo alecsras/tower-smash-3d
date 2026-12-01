@@ -35,6 +35,7 @@ function solveVelocity(from, to, v) {
   return { vel: new THREE.Vector3(dx / D * v * Math.cos(th), v * Math.sin(th), dz / D * v * Math.cos(th)), reach };
 }
 function throwProj(vel, target, pw = 1) {
+  if (lab) { labTap(vel, target); return; }   // Bomb Lab: taps place / drop / throw the designed bomb
   const ok = useAmmo();
   if (ok === false && chal && !chal.ammo.some(q => q.n > 0) && !(chal.pool && chal.pool.n > 0)) toast('Out of shots — tap Restart to try again', 'warn');
   if (!ok) return;
@@ -65,7 +66,7 @@ function updateAim() {
   if (mode !== 'throw') { if (held) held.visible = false; traj.visible = marker.visible = false; chg.style.opacity = 0; return; }
   const key = curProj + curSize;
   if (heldKey !== key) { if (held) scene.remove(held); held = makeProjMesh(curProj, PROJ[curProj].special ? .6 : Math.min(sizeF(), 1.2)); held.traverse(m => m.castShadow = false); heldKey = key; scene.add(held); }
-  held.visible = true;
+  held.visible = !lab;   // Bomb Lab shows its own bomb, not the tray weapon
   const o = launchOrigin();
   { const f = new THREE.Vector3(); camera.getWorldDirection(f); const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * 4.2;
@@ -86,7 +87,7 @@ function updateAim() {
     if (i > 1 && i % 2 === 0) { trajPos[n * 3] = p.x; trajPos[n * 3 + 1] = p.y; trajPos[n * 3 + 2] = p.z; n++; }
     if (reach && p.distanceTo(aim.target.p) < .4) break;
   }
-  trajGeo.setDrawRange(0, n); trajGeo.attributes.position.needsUpdate = true; traj.visible = true;
+  trajGeo.setDrawRange(0, n); trajGeo.attributes.position.needsUpdate = true; traj.visible = !lab || lab.d.delivery === 'thrown';
   // target marker
   const t = aim.target; marker.visible = true;
   marker.position.copy(t.p).addScaledVector(t.n || new THREE.Vector3(0, 1, 0), .04);

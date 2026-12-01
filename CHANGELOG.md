@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 — Bomb Lab
+
+- New mode on the home screen: Bomb Lab. Design a bomb on the workbench, test it in a chamber, and read the instruments.
+- Workbench: casing (steel, ceramic, glass — different shrapnel), filler (standard, incendiary, plasma, cryo, gravity), shape (sphere, shaped cone that blasts forward, ring that cuts sideways at one height), payload (cluster, nails, bouncers, second blast), delivery (placed with a Detonate button, dropped, thrown) and charge (1–5 kg). Live stat bars, a preview, names and up to 16 saved bombs.
+- Six test chambers: concrete bunker, bank vault with gold bars, greenhouse, three-floor test house, bridge and a dummy field.
+- Instruments: slow-motion detonation, then a report card — grade, damage %, blocks destroyed / knocked loose / standing, blast reach, furthest debris, top debris speed, fires, efficiency per kg (and gold bars unmoved in the vault) — plus a blast heatmap and a record per chamber.
+- Lab bombs are free, so the lab gives no coins.
+
 ## 0.16.0 — Smoother big collapses, more realistic rubble
 
 - Physics engine updated (Rapier 0.15): big collapses cost about 25–30% less (972 blocks: 15 → 10 ms per step; 2,960 blocks: 38 → 26 ms).

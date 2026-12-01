@@ -259,6 +259,7 @@ function setNight(on) {
 // ---- combo popups ----
 const SMASH_WORDS = ['MEGA SMASH!', 'DEMOLITION!', 'KABOOM!', 'TOTAL CHAOS!', 'OBLITERATED!', 'WRECKED!'];
 function comboCheck(down) {
+  if (lab) return;   // Bomb Lab: free bombs, so no coins, score or combo pop-ups — the report card is the reward
   if (lastDown == null || down < lastDown) { lastDown = down; scoreReset(); return; }
   const d = down - lastDown; lastDown = down;
   if (d > 0 && !chal) { SAVE.coinFrac += d / 6; const c = Math.floor(SAVE.coinFrac); if (c) { SAVE.coinFrac -= c; addCoins(c, c >= 5); } }

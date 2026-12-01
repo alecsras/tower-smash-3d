@@ -23,6 +23,7 @@ function goHome() {
   if (chal) { chal = null; $('result').classList.remove('open'); }
   if (duelBuild) duelBuild = null;
   if (eng) endEng();
+  if (lab) endLab(); closeWorkbench();
   clearFields(); for (const o of objs.filter(q => q.type === 'proj' && !q.gone)) removeObj(o);   // nothing keeps exploding behind Home
   if (sceneIsFree) autosaveFree();
   if (mode !== 'build') setMode('build');
@@ -70,6 +71,7 @@ function renderHome() {
   tile('Trophy', 'var(--violet)', 'Levels', '50 levels, challenges', () => openLevels('camp'));
   tile('Hammer', 'var(--orange)', 'Free play', 'Build and smash anything', enterFreePlay);
   tile('CalendarDays', 'var(--success)', 'Daily', daily ? 'Done today — come back tomorrow' : 'A new city every day', () => startChallenge(dailyDef()), !daily);
+  tile('FlaskConical', '#2f9fb8', 'Bomb Lab', 'Design bombs and test them', openLab, !SAVE.tips.lab);
   tile('Swords', 'var(--danger)', 'Duels', 'Build a fortress for a friend', () => { openDuel(); tipOnce('duels', 'Duels: build a fortress on a budget, send the link, and see if your friend can smash it in 3 shots.'); });
   const l = $('homeLinks'); l.innerHTML = '';
   for (const [icon, label, fn] of [['Store', 'Armory', openShop], ['CircleHelp', 'Help', () => openHelp()], ['Sparkles', 'What’s new', () => $('news').classList.add('open')], ['MessageSquare', 'Feedback', () => openFeedback()]]) l.appendChild(mkBtn(icon, label, fn, { cls: '' }));

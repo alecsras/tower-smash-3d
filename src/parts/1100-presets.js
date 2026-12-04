@@ -556,7 +556,7 @@ function themeChips(cur, onPick) {
   return row;
 }
 function countOf(p) { if (p.count == null) { COUNTING = 0; p.build(); p.count = COUNTING; COUNTING = null; } return p.count; }
-function clearAll() { clearFields(); for (const o of objs) removeObj(o); dormant.clear(); objs = []; placed = []; redoStack = []; clearGhost(); pendingBreak.clear(); pendingBoom = []; parts = []; }
+function clearAll() { giantsReset(); clearFields(); for (const o of objs) removeObj(o); giantsReset(); dormant.clear(); objs = []; placed = []; redoStack = []; clearGhost(); pendingBreak.clear(); pendingBoom = []; parts = []; }
 function loadPreset(p) {
   clearAll(); setArena(p.arena || 10);
   buildTheme = SAVE.matTheme && SAVE.matTheme !== 'original' && !themeLocked(SAVE.matTheme) ? SAVE.matTheme : null;
@@ -573,14 +573,14 @@ function takeSnapshot() {
   snapshot = blocks.map(o => ({ spec: o.spec, p: o.body.position.clone(), q: o.body.quaternion.clone() }));
   blocks.forEach(o => o.home = { p: o.body.position.clone(), q: o.body.quaternion.clone() });
   snapshot.bonds = bondsFor(blocks);
-  dirty = false;
+  dirty = false; GIANT.dirty = true;
 }
 function rebuild() {
   if (!snapshot || !snapshot.length) { toast('Nothing to rebuild yet'); return; }
   clearAll();
   const made = snapshot.map(s => { const o = createPiece(s.spec, s.p.x, s.p.y, s.p.z, s.q, true); o.home = { p: s.p.clone(), q: s.q.clone() }; return o; });
   restoreBonds(made, snapshot.bonds);
-  dirty = false; updateHud(); toast('Rebuilt');
+  dirty = false; GIANT.dirty = true; updateHud(); toast('Rebuilt');
 }
 // preset menu
 function openMenu() { openLibrary('mega'); }

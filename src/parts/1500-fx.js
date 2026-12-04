@@ -12,7 +12,7 @@ function splitBox(size, off, depth, maxDepth) {
   return [...splitBox(a, oa, depth + 1, maxDepth), ...splitBox(b, ob, depth + 1, maxDepth)];
 }
 function fracture(o) {
-  if (!canFracture(o) || objs.length > 15000) return;
+  if (!canFracture(o) || objs.length > 15000 || gOverBudget()) return;   // over the body budget a mega build keeps blocks whole
   // split into fewer, bigger chunks when thousands of bodies are already moving (same look, far less physics)
   const vol = specVolume(o.spec), busy = P.activeCount, depth = busy > 5000 ? 1 : busy > 2500 ? (vol > 1.5 ? 2 : 1) : (vol > 1.5 ? 3 : 2);
   const parts = splitBox(o.spec.d.slice(), [0, 0, 0], 0, depth + (dx(null).shatter >= 2 && busy < 2500 ? 1 : 0));

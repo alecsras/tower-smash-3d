@@ -36,17 +36,29 @@ export function createEngine(RAPIER) {
   let sV2 = STILL_V2, sW2 = STILL_W2, sT = STILL_T;
   const still = new Map(), frozen = new Set(), dependents = new Map();   // dependents: id -> frozen ids resting on it
   let stepCount = 0;
+  // ---- pinned blocks (sleeping giants): standing parts of a mega build join the world as FIXED bodies. Debris lands
+  // on them and bounces off without waking whole towers; only a real impact (or the game) frees one. The game owns
+  // the structure (what holds what up) and is told about every block that comes loose.
+  const pinned = new Set(); let unpinnedOut = [];
+  const PIN_HIT_V = 2.2, PIN_DV = 3;
+  let budget = 1e9, over = false, room = 1e9;   // live-body budget from the game: past it, hits stop freeing pinned blocks and breaking sections
+  function unpin(id) {
+    if (!pinned.delete(id)) return;
+    const rb = bodies.get(id); if (rb) { rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); still.set(id, 0); }
+    unpinnedOut.push(id);
+  }
   function unfreeze(id) {
     const stack = [id];
     while (stack.length) {
       const k = stack.pop();
+      if (pinned.has(k)) unpin(k);
       if (frozen.delete(k)) { const rb = bodies.get(k); if (rb) rb.setBodyType(RAPIER.RigidBodyType.Dynamic, true); still.set(k, 0); }
       const deps = dependents.get(k);
       if (deps) { dependents.delete(k); for (const d of deps) if (frozen.has(d)) stack.push(d); }
     }
   }
   const joints = new Map(), jointsOf = new Map();
-  let quake = null, active = 0;
+  let quake = null, active = 0, poseN = 0, activeGroups = 0; const brk = [];
 
   function collider(d) {
     let c;
@@ -59,6 +71,79 @@ export function createEngine(RAPIER) {
     if (d.events) c.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     return c;
   }
+  function make(id, d, p, q, v, w, pin, sleeping) {
+    const b = (pin ? RAPIER.RigidBodyDesc.fixed() : RAPIER.RigidBodyDesc.dynamic()).setTranslation(p[0], p[1], p[2]).setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] })
+      .setLinvel(v[0], v[1], v[2]).setAngvel({ x: w[0], y: w[1], z: w[2] }).setLinearDamping(d.ld).setAngularDamping(d.ad).setCcdEnabled(!!d.ccd).setCanSleep(true);
+    if (sleeping) b.setSleeping(true);
+    if (d.gs != null) b.setGravityScale(d.gs);
+    if (d.lockRot) b.lockRotations();
+    const rb = world.createRigidBody(b), col = world.createCollider(collider(d), rb);
+    bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [v[0], v[1], v[2]]);
+    if (pin) pinned.add(id); else if (d.creep !== false) still.set(id, 0);
+    return rb;
+  }
+  // ---- falling sections (sleeping giants): a cut-off part of a mega build falls as ONE rigid body made of its blocks'
+  // colliders. Every block keeps its id: poses and hits are reported per block, so the game sees no difference. A hard
+  // impact breaks off just the blocks near it (so a falling tower crumbles from where it lands), anything the game
+  // does to a block (push, remove) frees that block first, and fewer than two blocks left dissolves the section.
+  const descOf = new Map(), groups = new Map(), memberOf = new Map(), GROUP_BREAK_V = 3.5;
+  const qrot = (q, x, y, z) => { const ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x, iw = -q.x * x - q.y * y - q.z * z;
+    return [ix * q.w + iw * -q.x + iy * -q.z - iz * -q.y, iy * q.w + iw * -q.y + iz * -q.x - ix * -q.z, iz * q.w + iw * -q.z + ix * -q.y - iy * -q.x]; };
+  const qmul = (a, b) => [a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z];
+  function memberPose(g, m) {   // world position, rotation, velocity of one block of a falling section
+    const t = g.rb.translation(), r = g.rb.rotation(), v = g.rb.linvel(), w = g.rb.angvel(), o = qrot(r, m.lp[0], m.lp[1], m.lp[2]);
+    return { p: [t.x + o[0], t.y + o[1], t.z + o[2]], q: qmul(r, m.lq), v: [v.x + w.y * o[2] - w.z * o[1], v.y + w.z * o[0] - w.x * o[2], v.z + w.x * o[1] - w.y * o[0]], w: [w.x, w.y, w.z] };
+  }
+  function makeGroup(gid, ids) {
+    const list = ids.filter(id => bodies.has(id) && !memberOf.has(id) && !jointsOf.has(id) && !pinned.has(id));
+    if (list.length < 2) return;
+    let cx = 0, cy = 0, cz = 0, vx = 0, vy = 0, vz = 0;
+    for (const id of list) { const b = bodies.get(id), t = b.translation(), v = b.linvel(); cx += t.x; cy += t.y; cz += t.z; vx += v.x; vy += v.y; vz += v.z; }
+    const n = list.length; cx /= n; cy /= n; cz /= n;
+    const d0 = descOf.get(list[0]) || {};
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(cx, cy, cz).setLinvel(vx / n, vy / n, vz / n).setLinearDamping(d0.ld || .01).setAngularDamping(d0.ad || .05).setCanSleep(true));
+    const g = { rb, m: new Map() };
+    for (const id of list) {
+      const b = bodies.get(id), t = b.translation(), q = b.rotation(), d = descOf.get(id);
+      byRb.delete(b.handle); for (let i = 0; i < b.numColliders(); i++) byCol.delete(b.collider(i).handle);
+      frozen.delete(id); dependents.delete(id); still.delete(id);
+      world.removeRigidBody(b); bodies.delete(id);
+      const lp = [t.x - cx, t.y - cy, t.z - cz], lq = { x: q.x, y: q.y, z: q.z, w: q.w };
+      const col = world.createCollider(collider(d).setTranslation(lp[0], lp[1], lp[2]).setRotation(lq), rb);
+      byCol.set(col.handle, id); memberOf.set(id, gid); g.m.set(id, { col, lp, lq });
+    }
+    byRb.set(rb.handle, -gid); groups.set(gid, g);
+  }
+  // free blocks from their falling section as normal bodies, moving exactly as they were
+  function breakOff(gid, ids) {
+    const g = groups.get(gid); if (!g) return;
+    for (const id of ids) {
+      const m = g.m.get(id); if (!m) continue;
+      const s = memberPose(g, m);
+      byCol.delete(m.col.handle); world.removeCollider(m.col, true); g.m.delete(id); memberOf.delete(id);
+      make(id, descOf.get(id), s.p, s.q, s.v, s.w, false, false);
+    }
+    if (g.m.size < 2) {
+      for (const [id, m] of [...g.m]) { const s = memberPose(g, m); byCol.delete(m.col.handle); memberOf.delete(id); make(id, descOf.get(id), s.p, s.q, s.v, s.w, false, false); }
+      byRb.delete(g.rb.handle); world.removeRigidBody(g.rb); groups.delete(gid);
+    }
+  }
+  const GROUP_DV = 1.5;
+  function massOf(id) {   // Infinity = the ground or anything that doesn't move
+    if (id < 0 || pinned.has(id) || frozen.has(id)) return Infinity;
+    const gid = memberOf.get(id); if (gid !== undefined) { const g = groups.get(gid); return g ? g.rb.mass() : 1; }
+    return (descOf.get(id) || {}).mass || 1;
+  }
+  const solo = id => { const gid = memberOf.get(id); if (gid !== undefined) breakOff(gid, [id]); };
+  // a hard hit on a falling section: the blocks near the hit come off, the rest stays in one piece
+  function breakNear(id, sp) {
+    const gid = memberOf.get(id); if (gid === undefined) return;
+    const g = groups.get(gid), hit = memberPose(g, g.m.get(id)).p, R = Math.min(3, .9 + sp / 8), out = [];
+    for (const [mid, m] of g.m) { const s = memberPose(g, m).p; if (Math.hypot(s[0] - hit[0], s[1] - hit[1], s[2] - hit[2]) < R) out.push(mid); }
+    if (room <= 0) return;
+    if (out.length > room) out.length = room;
+    room -= out.length; breakOff(gid, out);
+  }
   const dropJoint = jid => {
     const j = joints.get(jid); if (!j) return;
     joints.delete(jid);
@@ -68,31 +153,30 @@ export function createEngine(RAPIER) {
 
   const ops = {
     add(id, d) {
-      if (bodies.has(id)) return;
-      const b = RAPIER.RigidBodyDesc.dynamic().setTranslation(d.p[0], d.p[1], d.p[2]).setRotation({ x: d.q[0], y: d.q[1], z: d.q[2], w: d.q[3] })
-        .setLinvel(d.v[0], d.v[1], d.v[2]).setAngvel({ x: d.w[0], y: d.w[1], z: d.w[2] }).setLinearDamping(d.ld).setAngularDamping(d.ad).setCcdEnabled(!!d.ccd).setCanSleep(true);
-      if (d.sleeping) b.setSleeping(true);
-      if (d.gs != null) b.setGravityScale(d.gs);
-      if (d.lockRot) b.lockRotations();
-      const rb = world.createRigidBody(b), col = world.createCollider(collider(d), rb);
-      bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [d.v[0], d.v[1], d.v[2]]);
-      if (d.creep !== false) still.set(id, 0);
+      if (bodies.has(id) || memberOf.has(id)) return;
+      descOf.set(id, d); make(id, d, d.p, d.q, d.v, d.w, d.pinned, d.sleeping);
     },
+    group(gid, ids) { makeGroup(gid, ids); },
     rm(id) {
-      const rb = bodies.get(id); if (!rb) return;
+      solo(id);
+      const rb = bodies.get(id); if (!rb) return; descOf.delete(id);
       const s = jointsOf.get(id); if (s) { for (const jid of [...s]) dropJoint(jid); jointsOf.delete(id); }
       byRb.delete(rb.handle); for (let i = 0; i < rb.numColliders(); i++) byCol.delete(rb.collider(i).handle);
       unfreeze(id);   // whatever rested on it must be free to fall
-      world.removeRigidBody(rb); bodies.delete(id); vel.delete(id); still.delete(id);
+      world.removeRigidBody(rb); bodies.delete(id); vel.delete(id); still.delete(id); pinned.delete(id);
     },
-    wake(id) { const rb = bodies.get(id); if (rb) { unfreeze(id); rb.wakeUp(); } },
-    sleep(id) { const rb = bodies.get(id); if (rb) rb.sleep(); },
-    lv(id, x, y, z) { const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setLinvel({ x, y, z }, true); } },
-    av(id, x, y, z) { const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setAngvel({ x, y, z }, true); } },
-    imp(id, x, y, z) { const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulse({ x, y, z }, true); } },
-    impAt(id, x, y, z, px, py, pz) { const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulseAtPoint({ x, y, z }, { x: px, y: py, z: pz }, true); } },
+    wake(id) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.wakeUp(); } },
+    sleep(id) { solo(id); const rb = bodies.get(id); if (rb) rb.sleep(); },
+    lv(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setLinvel({ x, y, z }, true); } },
+    av(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setAngvel({ x, y, z }, true); } },
+    imp(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulse({ x, y, z }, true); } },
+    impAt(id, x, y, z, px, py, pz) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulseAtPoint({ x, y, z }, { x: px, y: py, z: pz }, true); } },
     iters(n) { world.numSolverIterations = n; },
+    budget(n) { budget = n; },
+    unpin(id) { unpin(id); const rb = bodies.get(id); if (rb) rb.wakeUp(); },
+    pin(id) { solo(id); const rb = bodies.get(id); if (!rb || pinned.has(id)) return; if (frozen.delete(id)) dependents.delete(id); rb.setBodyType(RAPIER.RigidBodyType.Fixed, false); still.delete(id); pinned.add(id); const c = vel.get(id); c[0] = c[1] = c[2] = 0; },
     joint(jid, a, b, la, fa, lb, fb) {
+      solo(a); if (b >= 0) solo(b);
       const ra = bodies.get(a), rbB = b < 0 ? anchor : bodies.get(b);
       if (!ra || !rbB || joints.has(jid)) return;
       unfreeze(a); if (b >= 0) unfreeze(b);
@@ -105,6 +189,8 @@ export function createEngine(RAPIER) {
     quake(what, x, y, z) {
       if (what === 'start' && !quake) {
         for (const id of [...frozen]) unfreeze(id);
+        for (const id of [...pinned]) unpin(id);
+        for (const [gid, g] of [...groups]) breakOff(gid, [...g.m.keys()]);
         const kin = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, 0, 0));
         world.createCollider(RAPIER.ColliderDesc.cuboid(300, .5, 300).setTranslation(0, -.5, 0).setFriction(.95), kin);
         ground.setEnabled(false); quake = kin;
@@ -137,6 +223,7 @@ export function createEngine(RAPIER) {
   }
   function stepOnce(dt, hits) {
     world.timestep = dt;
+    room = budget - active;
     world.step(queue);
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
@@ -145,11 +232,33 @@ export function createEngine(RAPIER) {
       const va = a >= 0 ? vel.get(a) : null, vb = b >= 0 ? vel.get(b) : null;
       const sp = Math.hypot((va ? va[0] : 0) - (vb ? vb[0] : 0), (va ? va[1] : 0) - (vb ? vb[1] : 0), (va ? va[2] : 0) - (vb ? vb[2] : 0));
       if (sp > HIT_V) { if (frozen.has(a)) unfreeze(a); if (frozen.has(b)) unfreeze(b); }
+      // a pinned block comes loose only if the hit could really move it: compare momentum with its own mass
+      if (sp > PIN_HIT_V && !over) {
+        const ma = a >= 0 ? (descOf.get(a) || {}).mass || 1 : 1e9, mb = b >= 0 ? (descOf.get(b) || {}).mass || 1 : 1e9;
+        if (pinned.has(a) && mb * sp / ma > PIN_DV && room-- > 0) unpin(a);
+        if (pinned.has(b) && ma * sp / mb > PIN_DV && room-- > 0) unpin(b);
+      }
       hits.push(a, b, sp);
+      // a falling section breaks where it hits the ground or standing structure, or where something heavy enough
+      // (against the whole section's mass) hits it; light debris bouncing off it doesn't shred it
+      if (sp > GROUP_BREAK_V && !over) {
+        if (memberOf.has(a) && (massOf(b) * sp / massOf(a) > GROUP_DV)) brk.push(a, sp);
+        if (memberOf.has(b) && (massOf(a) * sp / massOf(b) > GROUP_DV)) brk.push(b, sp);
+      }
     });
-    active = 0;
+    for (let i = 0; i < brk.length; i += 2) breakNear(brk[i], brk[i + 1]);
+    brk.length = 0;
+    active = 0; poseN = 0; activeGroups = 0;
     world.forEachActiveRigidBody(rb => {
       const id = byRb.get(rb.handle); if (id === undefined) return;
+      if (id < 0) {   // a falling section: one body, many blocks
+        const g = groups.get(-id); if (!g) return;
+        const v = rb.linvel(), v2 = v.x * v.x + v.y * v.y + v.z * v.z;
+        if (v2 > VMAX2) { const k = Math.sqrt(VMAX2 / v2); rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); }
+        for (const mid of g.m.keys()) { const c = vel.get(mid); if (c) { c[0] = v.x; c[1] = v.y; c[2] = v.z; } }
+        active++; activeGroups++; poseN += g.m.size; return;
+      }
+      poseN++;
       let v = rb.linvel(); const c = vel.get(id);
       let v2 = v.x * v.x + v.y * v.y + v.z * v.z;
       // safety for the destruction dials: a broken body is dropped below the world (the game removes it), anything
@@ -163,24 +272,32 @@ export function createEngine(RAPIER) {
       const w = rb.angvel();
       still.set(id, v2 < sV2 && w.x * w.x + w.y * w.y + w.z * w.z < sW2 ? still.get(id) + dt : 0);
     });
+    over = active > budget;
     const busy = active > BUSY; sV2 = busy ? BUSY_V2 : STILL_V2; sW2 = busy ? BUSY_W2 : STILL_W2; sT = busy ? BUSY_T : STILL_T;
     if (++stepCount % CHECK === 0 && !quake) freezeStill();
   }
 
   function run(cmds) {
-    const hits = []; let steps = 0;
+    const hits = []; let steps = 0, ms = 0; unpinnedOut = [];
     for (const c of cmds) {
-      if (c[0] === 'step') { for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } }
+      if (c[0] === 'step') { const t0 = performance.now(); for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } ms += performance.now() - t0; }
       else { const f = ops[c[0]]; if (f) f(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]); }
     }
-    const poses = new Float32Array(active * POSE); let k = 0;
+    const poses = new Float32Array(poseN * POSE); let k = 0;
     if (steps) world.forEachActiveRigidBody(rb => {
       const id = byRb.get(rb.handle); if (id === undefined || k >= poses.length) return;
+      if (id < 0) {
+        const g = groups.get(-id); if (!g) return;
+        for (const [mid, m] of g.m) { if (k >= poses.length) break; const s = memberPose(g, m);
+          poses[k++] = mid; poses[k++] = s.p[0]; poses[k++] = s.p[1]; poses[k++] = s.p[2]; poses[k++] = s.q[0]; poses[k++] = s.q[1]; poses[k++] = s.q[2]; poses[k++] = s.q[3];
+          poses[k++] = s.v[0]; poses[k++] = s.v[1]; poses[k++] = s.v[2]; poses[k++] = s.w[0]; poses[k++] = s.w[1]; poses[k++] = s.w[2]; }
+        return;
+      }
       const t = rb.translation(), r = rb.rotation(), v = rb.linvel(), w = rb.angvel();
       poses[k++] = id; poses[k++] = t.x; poses[k++] = t.y; poses[k++] = t.z; poses[k++] = r.x; poses[k++] = r.y; poses[k++] = r.z; poses[k++] = r.w;
       poses[k++] = v.x; poses[k++] = v.y; poses[k++] = v.z; poses[k++] = w.x; poses[k++] = w.y; poses[k++] = w.z;
     });
-    return { poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps };
+    return { poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps, ms, bodies: bodies.size, frozen: frozen.size, pinned: pinned.size, groups: groups.size, ag: activeGroups, unpinned: unpinnedOut.length ? Int32Array.from(unpinnedOut) : null };
   }
   return { run };
 }

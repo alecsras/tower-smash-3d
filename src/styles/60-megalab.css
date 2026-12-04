@@ -1,0 +1,6 @@
+#megaLab{position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 56px);z-index:60;width:min(360px,calc(100vw - 16px));background:rgba(20,22,28,.92);color:#eee;border-radius:12px;padding:10px;font:12px/1.35 ui-monospace,Menlo,monospace;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+#megaLab b{font:700 14px system-ui;display:block;margin-bottom:6px}
+#megaLab .mlrow{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+#megaLab select,#megaLab button{font:12px system-ui;border-radius:8px;border:0;padding:6px 8px;background:#343844;color:#fff}
+#megaLab button{background:#e8742c;font-weight:700}
+#megaLab pre{white-space:pre-wrap;word-break:break-all;margin:0;max-height:40vh;overflow:auto}

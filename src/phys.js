@@ -35,7 +35,8 @@ export async function makePhysics({ src, worker: wantWorker }) {
   }
   if (!wk) { await loadScript(url); engine = await self.TSEngine.start(); }
 
-  let cmds = [], nextId = 1, nextJoint = 1, activeCount = 0, stepNo = 0, stepsTotal = 0, iters = 4;
+  let cmds = [], nextId = 1, nextJoint = 1, nextGroup = 1, activeCount = 0, stepNo = 0, stepsTotal = 0, iters = 4;
+  const stat = { ms: 0, steps: 0, lastMs: 0, worldBodies: 0, frozen: 0 };   // physics time actually spent stepping (for Mega Lab)
   let inFlight = false, owed = 0, pending = null, seq = 0;
   const byId = new Map(), cmdStats = {};   // cmdStats: commands sent, by kind (diagnostics)
   if (wk) wk.onmessage = e => {
@@ -65,17 +66,18 @@ export async function makePhysics({ src, worker: wantWorker }) {
       return s.vol;
     }
     get rb() { return this.inWorld ? this : null; }   // truthy while in the simulation (older code checks body.rb)
-    attach(sleeping) {
+    attach(sleeping, pinned) {
       if (this.inWorld) return;
+      this.pinned = !!pinned;
       const s = this.shape, p = this.position, q = this.quaternion, v = this.velocity, w = this.angularVelocity;
       this.id = nextId++; this.inWorld = true; this._sleep = !!sleeping; byId.set(this.id, this);
       cmds.push(['add', this.id, { kind: s.kind, hx: s.hx, hy: s.hy, hz: s.hz, r: s.r, hh: s.hh, points: s.points, mass: this.mass, fric: this.fric, rest: this.rest,
-        ld: this.ld, ad: this.ad, ccd: this.ccd, gs: this.gs, lockRot: this.lockRot, events: this.events, sleeping: !!sleeping, creep: this.creep,
+        ld: this.ld, ad: this.ad, ccd: this.ccd, gs: this.gs, lockRot: this.lockRot, events: this.events, sleeping: !!sleeping, creep: this.creep, pinned: !!pinned,
         p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], v: [v.x, v.y, v.z], w: [w.x, w.y, w.z] }]);
     }
     detach() {
       if (!this.inWorld) return;
-      cmds.push(['rm', this.id]); byId.delete(this.id); this.inWorld = false; this._sleep = true;
+      cmds.push(['rm', this.id]); byId.delete(this.id); this.inWorld = false; this._sleep = true; this.pinned = false;
     }
     pull() {}   // poses arrive with every step result
     isSleeping() { return !this.inWorld || this._sleep; }
@@ -106,6 +108,8 @@ export async function makePhysics({ src, worker: wantWorker }) {
   // take in one engine result: new poses for everything awake, then the collisions (onHit(a, b, impactSpeed))
   function apply(r, onHit) {
     stepNo++; stepsTotal += r.steps;
+    if (r.unpinned) for (const id of r.unpinned) { const pb = byId.get(id); if (pb && pb.pinned) { pb.pinned = false; if (api.onUnpin) api.onUnpin(pb); } }
+    if (r.steps) { stat.pinned = r.pinned || 0; stat.groups = r.groups || 0; stat.ag = r.ag || 0; stat.ms += r.ms || 0; stat.steps += r.steps; stat.lastMs = (r.ms || 0) / r.steps; stat.worldBodies = r.bodies || 0; stat.frozen = r.frozen || 0; }
     for (const pb of byId.values()) pb._sleep = true;
     const a = r.poses;
     for (let k = 0; k < a.length; k += POSE) {
@@ -145,18 +149,24 @@ export async function makePhysics({ src, worker: wantWorker }) {
   }
   function* awake() { for (const pb of byId.values()) if (!pb._sleep) yield pb; }
 
-  return {
+  const api = {
     PBody, advance, step: (dt, onHit) => advance(1, dt, onHit), renderPose, awake,
-    mode: wk ? 'worker' : 'main', cmdStats,
+    mode: wk ? 'worker' : 'main', cmdStats, stat,
     get stepNo() { return stepNo; }, get stepsTotal() { return stepsTotal; }, get activeCount() { return activeCount; }, get busy() { return inFlight; },
     bodies: () => byId.values(),
+    setBudget(n) { cmds.push(['budget', n]); },
     setIterations(n) { if (n !== iters) { iters = n; cmds.push(['iters', n]); } },
     // fixed joint between two bodies in the simulation (b null = the ground); returns a joint id
     addJoint(a, b, la, fa, lb, fb) { const jid = nextJoint++; cmds.push(['joint', jid, a.id, b ? b.id : -1, la, fa, lb, fb]); return jid; },
     removeJoint(jid) { cmds.push(['unjoint', jid]); },
     // earthquake: the ground becomes a moving slab
-    quake(what, x = 0, y = 0, z = 0) { cmds.push(['quake', what, x, y, z]); }
+    quake(what, x = 0, y = 0, z = 0) { cmds.push(['quake', what, x, y, z]); },
+    group(pbs) { const ids = pbs.filter(pb => pb.inWorld && !pb.pinned).map(pb => pb.id); if (ids.length > 1) cmds.push(['group', nextGroup++, ids]); },
+    pin(pb) { if (pb.inWorld && !pb.pinned) { pb.pinned = true; cmds.push(['pin', pb.id]); } },
+    unpin(pb) { if (pb.inWorld && pb.pinned) { pb.pinned = false; pb._sleep = false; cmds.push(['unpin', pb.id]); } },
+    onUnpin: null
   };
+  return api;
 }
 
 function loadScript(url) {

@@ -1,0 +1,67 @@
+import { test, expect } from '@playwright/test';
+import { open } from './helpers.mjs';
+
+// Mega builds: sleeping giants, falling sections and the Mega Lab. Checks use numbers that don't depend on how fast
+// the test machine is (bodies alive, blocks standing, what fell), not frame times.
+test.describe('Mega builds', () => {
+  test.beforeEach(async ({ page }) => { await open(page); await page.evaluate(() => { const g = window.__game; g.SAVE.sandbox = true; g.enterFreePlay(); }); });
+
+  test('Mega Lab scenes build with the right block counts and cost nothing standing still', async ({ page }) => {
+    test.setTimeout(240_000);
+    const r = await page.evaluate(async () => { const g = window.__game, out = {};
+      for (const s of ['city', 'dominos', 'wall']) { const b = g.megaBuild(s); await new Promise(r => setTimeout(r, 600)); out[s] = [b.blocks, g.P.activeCount, g.GIANT.on]; }
+      return out; });
+    expect(r.city).toEqual([10080, 0, true]);
+    expect(r.dominos[0]).toBe(10050); expect(r.dominos[2]).toBe(false);   // dominoes keep the classic path
+    expect(r.wall[0]).toBeGreaterThan(24000); expect(r.wall[1]).toBe(0);
+  });
+
+  test('small builds keep the classic path', async ({ page }) => {
+    const on = await page.evaluate(async () => { const g = window.__game; g.loadPreset(g.PRESETS.find(p => p.id === 'castle')); g.setMode('throw'); await new Promise(r => setTimeout(r, 300)); return g.GIANT.on; });
+    expect(on).toBe(false);
+  });
+
+  test('a cannonball into Great Wall wakes only what it hits', async ({ page }) => {
+    test.setTimeout(300_000);
+    const r = await page.evaluate(() => window.__game.megaRun('wall', 'cannon', { noRender: true, secs: 6 }));
+    expect(r.live.peak).toBeLessThan(300);
+    expect(r.look.standingPct).toBeGreaterThan(99);
+  });
+
+  test('cutting a tower at its base drops the part above as falling sections, not thousands of loose blocks', async ({ page }) => {
+    test.setTimeout(300_000);
+    const r = await page.evaluate(async () => { const g = window.__game; g.megaBuild('city'); await new Promise(r => setTimeout(r, 600));
+      // remove the bottom two floors of the centre tower
+      const base = g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.body.position.x) < 4.5 && Math.abs(o.body.position.z) < 4.5 && o.body.position.y < 2);
+      base.forEach(o => g.removeObj(o));
+      let peak = 0; const t0 = g.simTime;
+      while (g.simTime - t0 < 4) { await new Promise(r => setTimeout(r, 100)); peak = Math.max(peak, g.P.activeCount); }
+      const tower = g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.home.p.x) < 4.5 && Math.abs(o.home.p.z) < 4.5);
+      const fell = tower.filter(o => o.home.p.y - o.body.position.y > 1).length;
+      const bad = g.objs.filter(o => !o.gone && !Number.isFinite(o.body.position.y)).length;
+      return { removed: base.length, tower: tower.length, fell, peak, sections: g.GIANT.stats.sections || 0, bad, others: g.objs.filter(o => o.type === 'block' && !o.gone && (Math.abs(o.home.p.x) > 6 || Math.abs(o.home.p.z) > 6) && o.body.position.distanceTo(o.home.p) > .3).length }; });
+    expect(r.removed).toBe(56);
+    expect(r.sections).toBeGreaterThan(0);
+    expect(r.fell / r.tower).toBeGreaterThan(.9);   // the whole tower above came down
+    expect(r.peak).toBeLessThan(r.tower / 2);       // ...as sections, not one body per block
+    expect(r.bad).toBe(0);
+  });
+
+  test('an unsupported overhang falls; a supported one stays', async ({ page }) => {
+    const r = await page.evaluate(async () => { const g = window.__game, C = g.CUBE('stone'); g.clearAll();
+      // 1,600-block base so giants switch on, then a 3-block bridge on two pillars
+      for (let x = 0; x < 40; x++) for (let z = 0; z < 40; z++) g.createPiece(C, x - 60, .5005, z - 60, null, true);
+      const pil = [], top = [];
+      for (const x of [0, 2]) for (let y = 0; y < 3; y++) pil.push(g.createPiece(C, x, y + .5005, 0, null, true));
+      for (const x of [0, 1, 2]) top.push(g.createPiece(C, x, 3.5005, 0, null, true));
+      g.setMode('throw'); g.gBuild();
+      await new Promise(r => setTimeout(r, 400));
+      const on = g.GIANT.on;
+      g.removeObj(pil[0]); g.removeObj(pil[1]); g.removeObj(pil[2]);   // knock out the left pillar
+      await new Promise(r => setTimeout(r, 2500));
+      return { on, left: top[0].body.position.y, right: top[2].body.position.y }; });
+    expect(r.on).toBe(true);
+    expect(r.left).toBeLessThan(3);    // nothing under it any more: it fell
+    expect(r.right).toBeGreaterThan(3.4);   // still on its pillar
+  });
+});

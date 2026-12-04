@@ -26,7 +26,11 @@ function forCells(a, pad, fn) {
     for (let y = Math.floor((a.lowerBound.y - pad) / HC); y <= Math.floor((a.upperBound.y + pad) / HC); y++)
       for (let z = Math.floor((a.lowerBound.z - pad) / HC); z <= Math.floor((a.upperBound.z + pad) / HC); z++) fn(hkey(x, y, z));
 }
+// ---- sleeping giants (see 1495-giants.js): shared state, declared here so builds made during start-up can use it ----
+const GIANT = { on: false, dirty: false, watch: new Set(), queue: [], cut: [], thrown: [], fly: [], flyT: 0, blastBudget: 2500, bodyBudget: 1500, qi: 0, wakes: 0, blast: 0, budget: 300, stats: { woken: 0, skipped: 0, cascaded: 0 } };
+const gFrozen = o => !o.gone && !o.glive && (o.dormant || o.body.pinned);
 function makeDormant(o) {
+  if (o.glive) { o.glive = false; o.gfall = false; GIANT.watch.delete(o); }
   o.dormant = true; o.aabb = o.body.getAABB(); o.cells = [];
   forCells(o.aabb, 0, k => { let st = dormant.get(k); if (!st) dormant.set(k, st = new Set()); st.add(o); o.cells.push(k); });
 }
@@ -34,7 +38,7 @@ function unDormant(o) {
   for (const k of o.cells) { const st = dormant.get(k); if (st) { st.delete(o); if (!st.size) dormant.delete(k); } }
   o.cells = null; o.dormant = false;
 }
-function activate(o) { if (!o.dormant || o.gone) return; unDormant(o); o.body.attach(true); if (o.bonds) wakeBonded(o); }   // joins asleep
+function activate(o) { if (!o.dormant || o.gone) return; unDormant(o); o.body.attach(true, GIANT.on && !!o.gsup && !o.glive); if (o.bonds) wakeBonded(o); }   // joins asleep
 function activateNear(aabb, pad) {
   const found = new Set();
   forCells(aabb, pad, k => { const st = dormant.get(k); if (st) for (const o of st) if (overlap(aabb, o.aabb, pad)) found.add(o); });

@@ -14,10 +14,11 @@ function dropMesh(m) { if (!m) return; scene.remove(m); freeGeo(m); }
 function removeObj(o) {
   if (o.gone) return; o.gone = true; if (o.chunk) chunkCount--; objsRemoved = true; shadowDirty = 2;
   if (o.bonds) bondsOfGone(o);
+  if (o.gdep && GIANT.on) { GIANT.watch.delete(o); gDetach(o); }
   recRemove(o); burning.delete(o);
   if (o.dormant) unDormant(o); else o.body.detach(); if (o.mesh) { scene.remove(o.mesh); if (o.type === 'proj') freeGeo(o.mesh); } else if (o.batch) o.batch.remove(o);
 }
-function wakeAll() { for (const pb of P.bodies()) pb.wakeUp(); }
+function wakeAll() { for (const pb of P.bodies()) if (!pb.pinned) pb.wakeUp(); }   // pinned giants stay put: only a real push frees them
 
 
 function createPiece(spec, x, y, z, quat, sleep) {

@@ -89,9 +89,9 @@ function shatter(o) {
   if (o.gone) return;
   const p = o.body.position.clone(), v = o.body.velocity.clone(), sc = Math.cbrt(specVolume(o.spec));
   removeObj(o);
-  const shards = objs.filter(q => q.type === 'shard' && !q.gone);
+  const over = gOverBudget(), shards = over ? [] : objs.filter(q => q.type === 'shard' && !q.gone);
   for (let i = 0; i < shards.length - 90; i++) removeObj(shards[i]);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < (over ? 0 : 7); i++) {
     const s = rand(.18, .34) * sc;
     const tq = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6)));
     const body = new P.PBody({ shape: { kind: 'box', hx: s / 2, hy: s / 8, hz: s / 2 }, mass: .15 * sc, events: false,
@@ -129,15 +129,19 @@ function explodeAt(c, power = 1, style) {
     if (q.gone) continue;
     const qp = q.body.position, dist = Math.hypot(qp.x - c.x, qp.y - c.y, qp.z - c.z) || .01;
     if (dist > R) { if (q.tnt && dist < CR && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) * CD }); } continue; }
-    activate(q); const f = 1 - dist / R, imp = K * Math.pow(f, 1.4) * Math.sqrt(q.body.mass);
-    q.body.applyImpulse(new V3((qp.x - c.x) / dist * imp, ((qp.y - c.y) / dist + UP) * imp, (qp.z - c.z) / dist * imp));
-    const w = q.body.angularVelocity, sp = 7 * f; q.body.setAngularVelocity(w.x + rand(-sp, sp), w.y + rand(-sp, sp), w.z + rand(-sp, sp));
+    const f = 1 - dist / R, imp = K * Math.pow(f, 1.4) * Math.sqrt(q.body.mass), sp = 7 * f;
+    const ix = (qp.x - c.x) / dist * imp, iy = ((qp.y - c.y) / dist + UP) * imp, iz = (qp.z - c.z) / dist * imp;
+    if (GIANT.on && q.gsup && gFrozen(q) && !gBlast(q, ix, iy, iz, [rand(-sp, sp), rand(-sp, sp), rand(-sp, sp)])) continue;   // sleeping giants: too weak, shielded, or queued
+    activate(q);
+    q.body.applyImpulse(new V3(ix, iy, iz));
+    const w = q.body.angularVelocity; q.body.setAngularVelocity(w.x + rand(-sp, sp), w.y + rand(-sp, sp), w.z + rand(-sp, sp));
     if (q.breakable && dist < R * .6) pendingBreak.add(q);
     if (q.tnt && dist < CR && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) * CD }); }
     if (dist < R * FZ && canFracture(q) && Math.random() < FC && chunksOk) pendingFracture.add(q);
     if (dist < R * .7) ignite(q, power > 2 ? .9 : .35);
     if (q.type === 'blorb' && dist < R * .8) q.hitHard = true;
   }
+  if (GIANT.on) gChunkBlast();
   const ep = power * t.power, vp = t.power === 1 ? power : Math.min(Math.max(power, 3), ep);   // visuals grow with the dials, flattening past 3
   recFx(c, vp); explosionFX(c, vp, style); followBoom(c); if (t.power !== 1 || t.slowmo !== 'off') dxBlastFeel(ep);
 }

@@ -23,7 +23,7 @@ function profReset() { PROF.sec = {}; PROF.frames = 0; PROF.worst = 0; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
 function tick(now) {
   if (document.hidden) { requestAnimationFrame(tick); return; }
-  const rawDt = Math.min(.05, (now - last) / 1000); last = now;
+  megaFrame(now - last); const rawDt = Math.min(.05, (now - last) / 1000); last = now;
   fpsAvg = fpsAvg ? fpsAvg * .95 + (1 / Math.max(rawDt, .001)) * .05 : 60; perfFrame(rawDt); dxPerfWatch(rawDt);
   if (DEBUG && (fpsT = (fpsT || 0) + rawDt) > .5) { fpsT = 0; $('fps').textContent = `${Math.round(fpsAvg)} fps · ${P.activeCount} awake · ${objs.length} obj · ${P.mode} physics · ${bonds.size} bonds`; }
   if (screen !== 'game') cam.tTheta += rawDt * .07;
@@ -34,7 +34,7 @@ function tick(now) {
     flash.intensity *= Math.pow(.02, rawDt); applyCamera(rawDt); renderFrame(); requestAnimationFrame(tick); return;
   }
   const dt = paused ? 0 : rawDt * (slow ? .3 : 1) * (simTime < bulletUntil ? .35 : 1);
-  prof('frame'); preActivate(); dominoAssist(); dustBudget = SAVE.quality === 'high' ? 14 : SAVE.quality === 'lite' ? 3 : 6;
+  prof('frame'); giantsTick(); preActivate(); dominoAssist(); dustBudget = SAVE.quality === 'high' ? 14 : SAVE.quality === 'lite' ? 3 : 6;
   let n = 0, applied = 0;
   if (dt > 0) {
     physAcc += dt;

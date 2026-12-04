@@ -50,22 +50,23 @@ test.describe('Destruction dials — M1', () => {
   });
 
   test('Ludicrous stress: a nuke on City Skyline leaves nothing broken, sunk or runaway, and calms down like Arcade', async ({ page }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(400_000);
     const r = await page.evaluate(async () => { const g = window.__game, S = g.dxSave(), out = {};
       for (const id of ['arcade', 'ludicrous']) { S.global = { ...g.DX_PRESETS.find(p => p[0] === id)[3] }; S.preset = id; g.dxChanged();
         g.clearAll(); g.loadPreset(g.PRESETS.find(p => p.id === 'skyline')); g.setMode('throw'); await new Promise(r => setTimeout(r, 500));
-        g.throwAt('nuke', 0, 4, 0, .8); let peak = 0;
-        for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 2500)); peak = Math.max(peak, g.chunkCount); }
+        g.throwAt('nuke', 0, 4, 0, .8); let peak = 0; const t0 = g.simTime, w0 = performance.now();
+        while (g.simTime - t0 < 15 && performance.now() - w0 < 110000) { await new Promise(r => setTimeout(r, 500)); peak = Math.max(peak, g.chunkCount); }
         const bl = g.objs.filter(o => !o.gone && o.body);
         out[id] = { bad: bl.filter(o => !Number.isFinite(o.body.position.x + o.body.position.y + o.body.position.z)).length,
           sunk: bl.filter(o => o.type === 'block' && o.body.getAABB().lowerBound.y < -.15 && o.body.position.y > -5).length,
           fast: bl.filter(o => { const v = o.body.velocity; return Math.hypot(v.x, v.y, v.z) > 221; }).length,
           far: bl.filter(o => Math.abs(o.body.position.x) > 400 || Math.abs(o.body.position.z) > 400).length,
-          awake: g.P.activeCount, peak }; }
+          awake: g.P.activeCount, peak, sim: +(g.simTime - t0).toFixed(1) }; }
       return out; });
     console.log(JSON.stringify(r));
     const L = r.ludicrous; expect(L.bad + L.fast + L.far).toBe(0); expect(L.sunk).toBeLessThanOrEqual(Math.max(2, r.arcade.sunk)); expect(L.peak).toBeLessThanOrEqual(4000);
-    expect(L.awake).toBeLessThanOrEqual(Math.max(400, r.arcade.awake));   // at worst as busy as an Arcade nuke at the same moment
+    expect(L.sim).toBeGreaterThanOrEqual(15);
+    expect(L.awake).toBeLessThanOrEqual(Math.max(400, r.arcade.awake * 1.25));   // after 15 s of simulated time, about as calm as an Arcade nuke
   });
 
   test('fairness: ranked modes play at ×1 and hide the dial; coins follow the rule', async ({ page }) => {

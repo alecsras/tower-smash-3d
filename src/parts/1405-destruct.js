@@ -82,6 +82,22 @@ function dxBlastFeel(ep) {
   if (t.slowmo === 'always' || (t.slowmo === 'auto' && ep >= 3)) bulletUntil = Math.max(bulletUntil, simTime + (t.slowmo === 'always' && ep < 3 ? .6 : ep >= 4.5 ? 1.1 : .6));
   if (ep > 1) shake = Math.max(shake, Math.min(1.1, .25 * Math.log2(1 + ep)));
   if (ep >= 3 && SAVE.haptics) haptic([60, 40, 120]);
+  if (ep >= 3 && typeof AC !== 'undefined' && AC) { const v = Math.min(.9, .16 * ep); tone(52, 15, 1.2 + ep * .18, v, 'sine'); noise(.9 + ep * .15, 'lowpass', 90, v * .8); }
+}
+// M3: fast shots leave a streak so a 150 m/s throw reads as a shot, not a teleport
+function dxFastTrail(o) {
+  if (o.trail || !o.tune || o.tune.speed <= 1) return;
+  const v = o.body.velocity, s2 = v.x * v.x + v.y * v.y + v.z * v.z; if (s2 < 6400) return;
+  const p = o.body.position; spawnP(p.x, p.y, p.z, -v.x * .02, -v.y * .02, -v.z * .02, .35, [1, .92, .75], .18, 0, 0);
+}
+// M3: heavy settings on a struggling device get one gentle tip per session
+let dxSlowT = 0, dxSlowTold = false;
+function dxPerfWatch(dt) {
+  if (dxSlowTold || !dialsActive()) return;
+  const S = dxSave(), heavy = S.global.shatter > 1.5 || Object.values(S.weapons).some(w => (w.count || 1) > 1.5);
+  if (!heavy) { dxSlowT = 0; return; }
+  dxSlowT = dt > .04 ? dxSlowT + dt : Math.max(0, dxSlowT - dt * .5);
+  if (dxSlowT > 2) { dxSlowTold = true; toast('🐢 Heavy settings — lower Shatter or Count in 🎛️ if it stutters'); }
 }
 // coins: full at Realistic/Arcade, half at Action Movie, none above. Custom dials are judged by how far past Action they go.
 function dxCoinRate() {
@@ -103,6 +119,7 @@ function updateDxBtn() {
   const b = $('dxBtn'); if (!b) return;
   const S = dxSave(), p = DX_PRESET[S.preset], show = screen === 'game' && mode === 'throw' && dialsActive() && !(typeof lab !== 'undefined' && lab) && !(typeof replay !== 'undefined' && replay);
   b.style.display = show ? '' : 'none';
+  if (show) tipOnce('dx', 'New: the dial button tunes how hard everything explodes. Try the Action Movie preset!');
   b.textContent = p ? p[2] : '🎛️';
   b.classList.toggle('hot', S.preset !== 'arcade' && S.preset !== 'realistic'); b.classList.toggle('max', S.preset === 'ludicrous');
   b.setAttribute('aria-label', `Destruction dials: ${p ? p[1] : 'Custom'}`);
@@ -143,7 +160,8 @@ function openDx() {
   $('dxSheet').classList.add('open');
 }
 function dxCoinLine() { const el = $('dxCoins'); if (!el) return; const r = dxCoinRate(); el.className = 'dxcoins ' + (r === 1 ? 'full' : r ? 'half' : 'off'); el.textContent = r === 1 ? 'Coins: full' : r ? 'Coins: half at these settings' : 'Coins: off at these settings'; }
-function familyOf(k) { const p = PROJ[k] || {}, a = (typeof ARSENAL !== 'undefined' && ARSENAL[k]) || {}; return a.family || p.family || (p.bomb ? 'bomb' : 'solid'); }
+let famTagged = false;
+function familyOf(k) { if (!famTagged) { famTagged = true; tagFamilies(); } const p = PROJ[k] || {}, a = (typeof ARSENAL !== 'undefined' && ARSENAL[k]) || {}; return a.family || p.family || (p.bomb ? 'bomb' : 'solid'); }
 function openWeaponTune(k) {
   if (!PROJ[k]) return;
   const S = dxSave(), fam = familyOf(k), [famName, sliders] = DX_FAMILIES[fam] || DX_FAMILIES.solid, B = $('dxBody'); B.innerHTML = '';
@@ -166,4 +184,20 @@ function openWeaponTune(k) {
 function dxModeNotice() {   // entering a ranked mode with dials set: say once that they're parked
   if (!SAVE.dx || SAVE.dx.preset === 'arcade') return;
   if (!SAVE.tips.dxRanked) { SAVE.tips.dxRanked = 1; persist(); toast('Standard rules in this mode — your dials are saved for free play'); }
+}
+
+// every weapon's family decides which per-weapon sliders it gets (see the spec's family table)
+const DX_FAMILY_OF = {
+  solid: 'ball bowling cannon brick anvil boulder wreck ram spike javelin girder safe',
+  bomb: 'bomb firebomb rocket nuke shaped buster sticky bouncer plasma antimatter lavablob',
+  timer: 'grenade dynamite c4 megabomb thermo',
+  volley: 'cluster meteor shotgun minigun carpet firework golf bearings avalanche volley bowlrain mortar mirv mines airstrike crackers chainbomb barrels barrage ducks confetti snowballs thunder',
+  beam: 'railgun drill hook icelance teleport disint shrink freeze',
+  sbeam: 'flame laser sonic repulsor',
+  strike: 'lightning fist rod thermite wave sawblade',
+  field: 'hole acid lava volcano gflip magnet blizzard inferno hurricane quakeshell geyser sandstorm magma whitehole timebubble gwell levitate quantum',
+  silly: 'piano melon cow jelly sink beachball tire'
+};
+function tagFamilies() {
+  for (const [fam, keys] of Object.entries(DX_FAMILY_OF)) for (const k of keys.split(' ')) { const d = ARSENAL[k] || PROJ[k]; if (d) d.family = fam; }
 }

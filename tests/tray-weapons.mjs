@@ -4,9 +4,10 @@
 import { expect } from '@playwright/test';
 import { open } from './helpers.mjs';
 
-export async function tapThrough(page, cats, { settle = 2500, query = '' } = {}) {
+export async function tapThrough(page, cats, { settle = 2500, query = '', dials = null } = {}) {
   const errors = await open(page, { query });
   await page.evaluate(() => { const g = window.__game; g.SAVE.sandbox = true; g.setMode('throw'); });
+  if (dials) await page.evaluate(dials[0], dials[1]);
   const bad = [], seen = [];
   for (const cat of cats) {
     await page.evaluate(c => window.__game.setCat(c), cat);
@@ -27,6 +28,8 @@ export async function tapThrough(page, cats, { settle = 2500, query = '' } = {})
   // let long effects (storms, megabomb countdown, mines) finish before the final check
   const lateFrom = errors.length; await page.waitForTimeout(6000);
   if (errors.length > lateFrom) bad.push(`late: ${errors.slice(lateFrom).join(' | ').slice(0, 400)}`);
+  const broken = await page.evaluate(() => window.__game.objs.filter(o => !o.gone && o.body && !Number.isFinite(o.body.position.x + o.body.position.y + o.body.position.z)).length);
+  if (broken) bad.push(`${broken} bodies with a broken position`);
   expect(bad).toEqual([]);
   return seen;
 }

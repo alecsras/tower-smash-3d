@@ -9,6 +9,7 @@ let idleT = 0, skipFrame = false, fpsT = 0;
 // ?debug profiler: ms spent per section, averaged (window.__game.PROF)
 const PROF = { on: false, t: 0, sec: {}, frames: 0, worst: 0 };
 function projTick(o) {
+  dxFastTrail(o);
   if (arsenalTick(o)) return;
   const age = simTime - o.born, due = o.fuse && simTime >= o.fuse;
   if (o.cluster && (due || age > .9)) return splitCluster(o);
@@ -23,7 +24,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) last
 function tick(now) {
   if (document.hidden) { requestAnimationFrame(tick); return; }
   const rawDt = Math.min(.05, (now - last) / 1000); last = now;
-  fpsAvg = fpsAvg ? fpsAvg * .95 + (1 / Math.max(rawDt, .001)) * .05 : 60; perfFrame(rawDt);
+  fpsAvg = fpsAvg ? fpsAvg * .95 + (1 / Math.max(rawDt, .001)) * .05 : 60; perfFrame(rawDt); dxPerfWatch(rawDt);
   if (DEBUG && (fpsT = (fpsT || 0) + rawDt) > .5) { fpsT = 0; $('fps').textContent = `${Math.round(fpsAvg)} fps · ${P.activeCount} awake · ${objs.length} obj · ${P.mode} physics · ${bonds.size} bonds`; }
   if (screen !== 'game') cam.tTheta += rawDt * .07;
   if (replay) {

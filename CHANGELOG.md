@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0 — Destruction dials
+
+- New dial button beside the camera button in Free Play: seven dials for how everything explodes — Blast power (×0.25–5), Blast size (×0.5–3), Launch speed (×0.5–4), Projectile weight (×0.5–10), Shatter (×0.25–4), Debris lift (×0–2) and Chain reactions (×0.5–3) — plus big-blast slow motion (off / auto / always).
+- Presets: Realistic, Arcade (the game as it always was), Action Movie, Chaos and Ludicrous. Any change shows as Custom; double-tap a slider to put it back to ×1.
+- Per-weapon tuning: press and hold any weapon in the tray. Every one of the 93 weapons belongs to a family (thrown solid, bomb, timer bomb, volley, beam, sustained beam, strike, field, silly), and each family gets the sliders that make sense for it — Count for volleys (more meteors, more ducks), Reach for beams, Duration for storms and fields, Fuse for timer bombs. Tuned weapons get an orange dot in the tray. Per-weapon settings stack with the global dials.
+- Every shot keeps the settings it was fired with, including bomblets, meteors, delayed strikes and storms, even if you change the dials while it is in the air.
+- Fair play: Campaign, Daily, Duels and Engineer always play at Arcade settings, and the dial button hides there. Coins: full at Realistic or Arcade, half up to Action Movie, none beyond.
+- Feel: big tuned blasts drop into a deep sub-bass rumble, shake harder and buzz the phone; shots faster than 80 m/s leave a streak.
+- Safety caps so even Ludicrous stays playable: 220 m/s top speed, 40 m largest blast, 400 pieces per volley, 4,000 fracture chunks, and anything flung past 400 m is cleared. Fast bodies switch on continuous collision so they can’t tunnel through walls. If a device struggles at heavy settings, a one-time tip suggests lowering Shatter or Count.
+- Bomb Lab: a new “Use my destruction dials” switch on the workbench (off by default). With non-Arcade dials, results are marked “Modified rules” and don’t set records.
+
 ## 0.17.0 — Bomb Lab
 
 - New mode on the home screen: Bomb Lab. Design a bomb on the workbench, test it in a chamber, and read the instruments.

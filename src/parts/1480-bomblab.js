@@ -125,7 +125,7 @@ function labDetonate(c, dir) {
 }
 // the blast itself: explodeAt's physics, reshaped by the bomb's shape and filler
 function labBlast(c, pw, f, shape, dir) {
-  const R0 = 6.5 * pw * f.reach, K = 30 * pw * f.push;
+  const t = dialsActive() ? dx(null) : DX_ONE, R0 = Math.min(DX_RADIUS_MAX, 6.5 * pw * f.reach * t.radius), K = 30 * pw * f.push * t.power;
   bondBlast(c, R0 * (shape === 'sphere' ? 1 : 1.3));
   let frozen = 0;
   for (const q of objs) {
@@ -225,11 +225,11 @@ function labHeatmap(m) {
 function labHeatClear() { if (labHeat) { labHeat.material.map.dispose(); labHeat.material.dispose(); dropMesh(labHeat); labHeat = null; } }
 function labReport() {
   lab.phase = 'report'; const m = labMeasure(), g = labGrade(m), ch = LAB_CHAMBERS[lab.ch], key = ch.id, prev = LABS.best[key];
-  const record = !prev || m.damage > prev.damage;
+  const modded = labModded(), record = !modded && (!prev || m.damage > prev.damage);
   if (record) { LABS.best[key] = { damage: m.damage, bomb: lab.d.name, kg: lab.d.kg }; labSave(LABS); }
   lab.last = m; labHeatmap(m); labHeat.visible = !!lab.showHeat;
   const R = $('labRep'); R.innerHTML = '';
-  R.insertAdjacentHTML('beforeend', `<div class="lrhead"><div class="lrgrade g${g}">${g}</div><div><b>${ch.em} ${ch.name}</b><small>${escapeHtml(lab.d.name)} · ${lab.d.kg} kg${record ? ' · <span class="lrnew">New record!</span>' : prev ? ` · best ${prev.damage}%` : ''}</small></div></div>`);
+  R.insertAdjacentHTML('beforeend', `<div class="lrhead"><div class="lrgrade g${g}">${g}</div><div><b>${ch.em} ${ch.name}</b><small>${escapeHtml(lab.d.name)} · ${lab.d.kg} kg${modded ? ' · <span class="lrmod">Modified rules</span>' : record ? ' · <span class="lrnew">New record!</span>' : prev ? ` · best ${prev.damage}%` : ''}</small></div></div>`);
   const rows = [['Damage', m.damage + '%', m.damage], ['Destroyed', m.goneN + ' blocks'], ['Knocked loose', m.movedN + ' blocks'], ['Still standing', m.intact + ' blocks'],
     ['Blast reach', m.reach + ' m'], ['Furthest debris', m.throwD + ' m'], ['Top debris speed', m.speed + ' km/h'], ['Fires', String(m.fire)], ['Efficiency', m.eff + '% per kg']];
   if (m.goldSafe) rows.push(['Gold bars unmoved', m.goldSafe]);
@@ -346,6 +346,11 @@ function renderWorkbench() {
   // charge
   const kg = document.createElement('div'); kg.className = 'gdrow'; body.appendChild(kg);
   cbStepper(kg, 'Charge (kg)', d.kg, 1, 5, v => { d.kg = v; labSave(LABS); renderWorkbench(); });
+  // destruction dials: off by default so lab records stay comparable
+  { const S = dxSave(), row = document.createElement('div'); row.className = 'gdrow wrap'; body.appendChild(row);
+    const b = mkBtn('SlidersHorizontal', 'Use my destruction dials', () => { S.useInLab = !S.useInLab; persist(); renderWorkbench(); }, { cls: 'chip' + (S.useInLab ? ' on' : '') });
+    b.id = 'labDials'; b.setAttribute('aria-pressed', !!S.useInLab); row.appendChild(b);
+    if (S.useInLab && dxPresetOf(S.global) !== 'arcade') row.insertAdjacentHTML('beforeend', '<small class="lrmod">Modified rules · records off</small>'); }
   // parts
   const names = { casing: 'Casing', filler: 'Filler', shape: 'Shape', payload: 'Payload', delivery: 'Delivery' };
   for (const k of LAB_KEYS) {
@@ -380,3 +385,5 @@ function labPreviewSvg(d) {
   return `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><radialGradient id="wbg"><stop offset="0" stop-color="${f}" stop-opacity=".95"/><stop offset="1" stop-color="${f}" stop-opacity="0"/></radialGradient></defs><circle cx="60" cy="60" r="${s * 1.25}" fill="url(#wbg)"/>${shape}<circle cx="60" cy="60" r="${s * .35}" fill="${f}" opacity=".9"/><line x1="60" y1="${60 - s}" x2="${66}" y2="${60 - s - 12}" stroke="#18263f" stroke-width="3" stroke-linecap="round"/><circle cx="68" cy="${60 - s - 14}" r="4" fill="#ff3b30"/></svg>`;
 }
 function openLab() { if (!SAVE.tips.lab) { SAVE.tips.lab = 1; persist(); } if (!lab) openWorkbench(); else startLab(lab.ch); }
+
+function labModded() { const S = dxSave(); return !!S.useInLab && dxPresetOf(S.global) !== 'arcade'; }

@@ -87,7 +87,7 @@ function throwSpecial(kind, vel, target, pw) {
 }
 function splitCluster(o) {
   const p = o.body.position.clone(), v = o.body.velocity.clone(); removeObj(o);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < nCount(9); i++) {
     const a = i / 9 * Math.PI * 2 + rand(-.2, .2), s = rand(3.5, 8);
     spawnProj('bomblet', { x: p.x, y: p.y + .2, z: p.z }, { x: v.x * .5 + Math.cos(a) * s, y: v.y * .3 + rand(2, 7), z: v.z * .5 + Math.sin(a) * s }, { bomb: true, power: .6, noCap: true });
   }
@@ -98,9 +98,9 @@ function splitCluster(o) {
 // ---- meteor shower ----
 function startMeteors(target) {
   const yaw = rand(0, Math.PI * 2);
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < nCount(18); i++) {
     const r = Math.sqrt(Math.random()) * 6.5, a = rand(0, Math.PI * 2);
-    meteorQueue.push({ t: simTime + .3 + i * .13 + rand(0, .1), at: new THREE.Vector3(target.x + Math.cos(a) * r, Math.max(0, target.y * .5), target.z + Math.sin(a) * r), yaw });
+    meteorQueue.push({ tune: TUNE, t: simTime + .3 + i * .13 + rand(0, .1), at: new THREE.Vector3(target.x + Math.cos(a) * r, Math.max(0, target.y * .5), target.z + Math.sin(a) * r), yaw });
   }
   toast('☄️ Incoming!'); snd.whoosh();
 }
@@ -110,7 +110,7 @@ function updateMeteors() {
   for (const m of due) {
     const start = new THREE.Vector3(m.at.x + Math.cos(m.yaw) * 16 + rand(-3, 3), 48, m.at.z + Math.sin(m.yaw) * 16 + rand(-3, 3));
     const vel = new THREE.Vector3().subVectors(m.at, start).normalize().multiplyScalar(50);
-    spawnProj('meteor', start, vel, { meteor: true, bomb: true, power: .9, noCap: true });
+    withTune(m.tune, () => spawnProj('meteor', start, vel, { meteor: true, bomb: true, power: .9, noCap: true }));
   }
 }
 

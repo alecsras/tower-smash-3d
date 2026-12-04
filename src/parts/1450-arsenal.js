@@ -115,7 +115,7 @@ def('ram', { label: 'Battering Ram', cat: 'kinetic', price: 120, emoji: '🪵', 
 def('shotgun', { label: 'Shotgun', cat: 'kinetic', price: 90, emoji: '🔫', style: 'beam', desc: 'A wide blast of 14 heavy pellets',
   mesh: () => { const g = new THREE.Group(); for (let i = 0; i < 5; i++) { const s = sphereMesh(.12, stdMat(0x2b2b2b, { metalness: .4 })); s.position.set(rand(-.2, .2), rand(-.2, .2), rand(-.2, .2)); g.add(s); } return g; },
   fire({ o0, dir }) {
-    for (let i = 0; i < 14; i++) { const d = dir.clone().add(V(rand(-.07, .07), rand(-.05, .07), rand(-.07, .07))).normalize();
+    for (let i = 0; i < nCount(14); i++) { const d = dir.clone().add(V(rand(-.07, .07), rand(-.05, .07), rand(-.07, .07))).normalize();
       spawnBody('pellet', { kind: 'ball', r: .14 }, 3, o0, d.multiplyScalar(62), sphereMesh(.14, stdMat(0x2b2b2b)), { expire: simTime + 3 }, { gs: .4 }); }
     for (let i = 0; i < 20; i++) spawnP(o0.x, o0.y, o0.z, dir.x * 8 + rand(-2, 2), dir.y * 8 + rand(-2, 2), dir.z * 8 + rand(-2, 2), .3, [1, .8, .4], .3, 0, 1);
     snd.boom(); shake = .25;
@@ -123,16 +123,16 @@ def('shotgun', { label: 'Shotgun', cat: 'kinetic', price: 90, emoji: '🔫', sty
 def('minigun', { label: 'Minigun', cat: 'kinetic', price: 220, emoji: '⚙️', style: 'beam', desc: '40 rounds in two seconds — chews through walls',
   mesh: () => { const g = new THREE.Group(); for (let i = 0; i < 6; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 1, 6), stdMat(0x333840, { metalness: .6 })); const a = i / 6 * 6.28; b.position.set(Math.cos(a) * .14, 0, Math.sin(a) * .14); g.add(b); } g.rotation.x = Math.PI / 2; return g; },
   fire({ o0, dir }) {
-    for (let i = 0; i < 40; i++) later(i * .05, () => { const d = dir.clone().add(V(rand(-.025, .025), rand(-.02, .025), rand(-.025, .025))).normalize();
+    for (let i = 0; i < nCount(40); i++) later(i * .05, () => { const d = dir.clone().add(V(rand(-.025, .025), rand(-.02, .025), rand(-.025, .025))).normalize();
       spawnBody('bullet', { kind: 'ball', r: .09 }, 2.2, o0, d.multiplyScalar(75), sphereMesh(.09, glowMat(0xffd27a)), { expire: simTime + 2 }, { gs: .1 });
       if (i % 3 === 0) snd.bang(); spawnP(o0.x, o0.y, o0.z, dir.x * 4, dir.y * 4, dir.z * 4, .12, [1, .85, .4], .35, 0, 0); shake = Math.max(shake, .08); });
   } });
 def('railgun', { label: 'Railgun', cat: 'kinetic', price: 300, emoji: '⚡', style: 'beam', desc: 'An instant slug that punches clean through everything',
   mesh: () => sphereMesh(.2, glowMat(0x6ff3ff)),
   fire({ o0, dir }) {
-    const end = o0.clone().addScaledVector(dir, 60); let hits = 0;
-    const mid = o0.clone().addScaledVector(dir, 30);
-    for (const o of nearObjs(mid, 31)) {
+    const RL = tReach(60), end = o0.clone().addScaledVector(dir, RL); let hits = 0;
+    const mid = o0.clone().addScaledVector(dir, RL / 2);
+    for (const o of nearObjs(mid, RL / 2 + 1)) {
       const p = o.body.position, rel = V(p.x - o0.x, p.y - o0.y, p.z - o0.z), t = rel.dot(dir); if (t < 0) continue;
       const off = rel.clone().addScaledVector(dir, -t).length(); if (off > .9 + o.body.boundingRadius * .3) continue;
       const J = o.body.mass * 22; o.body.applyImpulse(tImp(dir.x * J, dir.y * J + J * .1, dir.z * J));
@@ -147,7 +147,7 @@ def('drill', { label: 'Drill', cat: 'kinetic', price: 200, emoji: '🪛', style:
     const b = new THREE.Mesh(new THREE.CylinderGeometry(.42, .42, .8, 12), stdMat(0xffb02e)); b.rotation.x = Math.PI / 2; b.position.z = .9; g.add(b); return g; },
   fire({ o0, dir }) {
     const m = ARSENAL.drill.mesh(); m.position.copy(o0); m.quaternion.setFromUnitVectors(V(0, 0, -1), dir); scene.add(m);
-    const t0 = simTime; let eaten = 0;
+    const t0 = simTime, life = 2.4 * curTune().reach; let eaten = 0;
     afxPush({ upd(dt) {
       const k = simTime - t0; m.position.addScaledVector(dir, 15 * dt); m.rotateZ(dt * 30);
       if (k > .1) for (const o of nearObjs(m.position, 1.9, isBlock)) {
@@ -155,7 +155,7 @@ def('drill', { label: 'Drill', cat: 'kinetic', price: 200, emoji: '🪛', style:
         else { const p = o.body.position, d = V(p.x - m.position.x, p.y - m.position.y, p.z - m.position.z).normalize(); o.body.applyImpulse(tImp(d.x * o.body.mass * .6, .3 * o.body.mass, d.z * o.body.mass * .6)); }
       }
       if (Math.random() < .6) spawnP(m.position.x, m.position.y, m.position.z, rand(-3, 3), rand(0, 3), rand(-3, 3), .5, [.7, .65, .55], .3, -6, 1);
-      if (k > 2.4 || m.position.y < -1) { scene.remove(m); if (eaten) toast(`🪛 Drilled ${eaten} blocks`); return false; }
+      if (k > life || m.position.y < -1) { scene.remove(m); if (eaten) toast(`🪛 Drilled ${eaten} blocks`); return false; }
     }, kill() { scene.remove(m); } });
     snd.rocket();
   } });
@@ -167,7 +167,7 @@ def('hook', { label: 'Grapple Hook', cat: 'kinetic', price: 110, emoji: '🪝', 
   mesh: () => { const g = new THREE.Group(); const t = new THREE.Mesh(new THREE.TorusGeometry(.25, .06, 6, 12, Math.PI * 1.4), stdMat(0x9aa2aa, { metalness: .6 })); g.add(t); return g; },
   fire({ o0, dir }) {
     let best = null, bt = 1e9;
-    for (const o of nearObjs(o0.clone().addScaledVector(dir, 25), 26, isBlock)) {
+    for (const o of nearObjs(o0.clone().addScaledVector(dir, tReach(25)), tReach(25) + 1, isBlock)) {
       const p = o.body.position, rel = V(p.x - o0.x, p.y - o0.y, p.z - o0.z), t = rel.dot(dir); if (t < 0) continue;
       if (rel.addScaledVector(dir, -t).length() < .7 + o.body.boundingRadius * .4 && t < bt) { bt = t; best = o; }
     }
@@ -224,7 +224,7 @@ def('carpet', { label: 'Carpet Bomber', cat: 'explosive', price: 380, emoji: '�
     const t0 = simTime, sp = 26; let dropped = 0;
     afxPush({ upd() {
       const s = (simTime - t0) * sp; m.position.copy(start).addScaledVector(dir, s);
-      const rel = s - 45; if (rel > -16 + dropped * 1.6 && dropped < 12) { dropped++; spawnProj('bomblet', m.position.clone().setY(22), V(dir.x * sp * .25, -2, dir.z * sp * .25), { bomb: true, power: .85, noCap: true }); }
+      const rel = s - 45; if (rel > -16 + dropped * 1.6 && dropped < nCount(12)) { dropped++; spawnProj('bomblet', m.position.clone().setY(22), V(dir.x * sp * .25, -2, dir.z * sp * .25), { bomb: true, power: .85, noCap: true }); }
       if (s > 95) { scene.remove(m); return false; }
     }, kill() { scene.remove(m); } });
     toast('✈️ Bomber inbound!'); snd.wind();
@@ -233,7 +233,7 @@ def('firework', { label: 'Fireworks', cat: 'explosive', price: 140, emoji: '🎆
   mesh: () => { const g = new THREE.Group(); const b = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .6, 8), stdMat(0xff3a8a)); g.add(b); const n = new THREE.Mesh(new THREE.ConeGeometry(.12, .25, 8), stdMat(0xffd23a)); n.position.y = .42; g.add(n); return g; },
   fire({ target }) {
     const pals = [[[1, .2, .4], [1, .8, .9]], [[.3, .6, 1], [.8, .95, 1]], [[.3, 1, .4], [1, 1, .6]], [[1, .7, .1], [1, .3, .1]], [[.8, .3, 1], [1, .7, 1]]];
-    for (let i = 0; i < 14; i++) later(i * .14, () => {
+    for (let i = 0; i < nCount(14); i++) later(i * .14, () => {
       const a = rand(0, 6.28), from = V(target.x + Math.cos(a) * 11, .6, target.z + Math.sin(a) * 11), to = V(target.x + rand(-3.5, 3.5), target.y + rand(0, 2), target.z + rand(-3.5, 3.5));
       const { vel } = solveVelocity(from, to, 28), pal = pals[i % pals.length];
       spawnProj('firework', from, vel, { bomb: true, power: .55, noCap: true, trail: pal[0], onBoom(o) { const c = o.body.position.clone(); removeObj(o); explodeAt(c, .55, 'spark'); burst(c, 70, pal, 11, .32); } });
@@ -247,7 +247,7 @@ def('dynamite', { label: 'Dynamite', cat: 'explosive', price: 170, emoji: '🧨'
 // ===== ELEMENTAL =====
 def('lightning', { label: 'Lightning', cat: 'elemental', price: 160, emoji: '🌩️', style: 'strike', aoe: 3, desc: 'Three bolts from the sky — steel conducts, wood catches fire',
   fire({ target }) {
-    for (let i = 0; i < 3; i++) later(i * .28, () => {
+    for (let i = 0; i < nCount(3); i++) later(i * .28, () => {
       const p = V(target.x + rand(-1.4, 1.4), target.y, target.z + rand(-1.4, 1.4));
       boltFX(V(p.x + rand(-4, 4), 45, p.z + rand(-4, 4)), p); flash.color.setHex(0xa8d8ff); flash.position.copy(p); flash.intensity = 120;
       explodeAt(p, .65, 'plasma'); igniteNear(p, 3, .9);
@@ -268,7 +268,7 @@ def('acid', { label: 'Acid Rain', cat: 'elemental', price: 240, emoji: '🧪', s
     const cloud = new THREE.Mesh(new THREE.SphereGeometry(5, 18, 10), new THREE.MeshBasicMaterial({ color: 0x6fe04a, transparent: true, opacity: .35, depthWrite: false })); cloud.scale.y = .3; cloud.position.set(target.x, 15, target.z); scene.add(cloud);
     const t0 = simTime; let next = 0, ate = 0;
     afxPush({ upd(dt) {
-      const k = simTime - t0; cloud.material.opacity = .35 * Math.min(1, k * 3, (4.2 - k) * 2);
+      const k = (simTime - t0) / curTune().dur; cloud.material.opacity = .35 * Math.min(1, k * 3, (4.2 - k) * 2);
       for (let i = 0; i < 6; i++) spawnP(target.x + rand(-4.5, 4.5), 14, target.z + rand(-4.5, 4.5), 0, -16, 0, 1, [.55, 1, .3], .12, -6, 0, .8);
       if (simTime > next) { next = simTime + .1;
         const list = nearObjs(V(target.x, Math.max(2, target.y), target.z), 7, o => isBlock(o) && Math.hypot(o.body.position.x - target.x, o.body.position.z - target.z) < 4.5).sort((a, b) => b.body.position.y - a.body.position.y);
@@ -283,7 +283,7 @@ def('flame', { label: 'Flamethrower', cat: 'elemental', price: 130, emoji: '🔥
     afxPush({ upd(dt) {
       for (let i = 0; i < 9; i++) { const s = rand(14, 22); spawnP(o0.x, o0.y, o0.z, dir.x * s + rand(-1.5, 1.5), dir.y * s + rand(-1, 2), dir.z * s + rand(-1.5, 1.5), rand(.5, .9), [1, rand(.3, .7), .05], rand(.3, .55), 2, 2.4, .9); }
       if (Math.random() < .25) { for (const o of nearObjs(target, 2.8, isBlock)) { ignite(o, .5); o.body.applyImpulse(tImp(dir.x * o.body.mass * .4, 0, dir.z * o.body.mass * .4)); if (o.mat === 'ice') vaporize(o, [.8, .9, 1], 4); } snd.crackle(1); }
-      if (simTime - t0 > 2.2) return false;
+      if (simTime - t0 > 2.2 * curTune().dur) return false;
     } });
     noise(2.2, 'bandpass', 500, .4, .5);
   } });
@@ -294,7 +294,7 @@ def('lava', { label: 'Lava Bomb', cat: 'elemental', price: 200, emoji: '🫠', d
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40), new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: .9 })); pool.rotation.x = -Math.PI / 2; pool.position.set(c.x, y + .02, c.z); scene.add(pool);
     const t0 = simTime; let next = 0;
     afxPush({ upd() {
-      const k = simTime - t0; pool.material.color.setHSL(.04 + .02 * Math.sin(k * 6), 1, .5); pool.material.opacity = Math.min(.9, (6 - k) / 2); pool.scale.setScalar(Math.min(1, k * 4));
+      const k = (simTime - t0) / curTune().dur; pool.material.color.setHSL(.04 + .02 * Math.sin(k * 6), 1, .5); pool.material.opacity = Math.min(.9, (6 - k) / 2); pool.scale.setScalar(Math.min(1, k * 4));
       if (Math.random() < .5) spawnP(c.x + rand(-2.8, 2.8), y + .1, c.z + rand(-2.8, 2.8), 0, rand(1, 3), 0, .7, [1, .5, .1], .25, -2, 1, .9);
       if (simTime > next) { next = simTime + .18;
         for (const o of nearObjs(V(c.x, y + 1, c.z), 4, o => isBlock(o) && Math.hypot(o.body.position.x - c.x, o.body.position.z - c.z) < 3.2 && o.body.getAABB().lowerBound.y < y + .5)) {
@@ -323,7 +323,7 @@ def('volcano', { label: 'Volcano', cat: 'elemental', price: 420, emoji: '🌋', 
     cone.position.set(c.x, -1.5, c.z); scene.add(cone); explodeAt(V(c.x, .5, c.z), 1.3);
     const t0 = simTime; let next = 0;
     afxPush({ upd() {
-      const k = simTime - t0; cone.position.y = -1.5 + Math.min(1, k * 2) * 1.5 - Math.max(0, k - 4.5) * 2;
+      const k = (simTime - t0) / curTune().dur; cone.position.y = -1.5 + Math.min(1, k * 2) * 1.5 - Math.max(0, k - 4.5) * 2;
       for (let i = 0; i < 5; i++) spawnP(c.x + rand(-.6, .6), 3, c.z + rand(-.6, .6), rand(-1, 1), rand(4, 9), rand(-1, 1), rand(.6, 1.2), i % 2 ? [1, .5, .1] : [.3, .27, .26], rand(.4, .9), -3, 2, .9);
       if (k < 4 && simTime > next) { next = simTime + .16; const a = rand(0, 6.28), s = rand(2, 6);
         spawnProj('lavablob', V(c.x, 3.2, c.z), V(Math.cos(a) * s, rand(14, 20), Math.sin(a) * s), { bomb: true, fire: true, power: .45, noCap: true, meteor: true }); shake = Math.max(shake, .15); }
@@ -340,7 +340,7 @@ def('gflip', { label: 'Gravity Flip', cat: 'exotic', price: 260, emoji: '🙃', 
     afxPush({ upd(dt) {
       for (const o of nearObjs(V(c.x, 6, c.z), 12)) if (Math.hypot(o.body.position.x - c.x, o.body.position.z - c.z) < 9) { const m = o.body.mass; o.body.applyImpulse(tImp(0, m * dt * -GRAV * 1.9, 0)); }
       for (let i = 0; i < 6; i++) spawnP(c.x + rand(-8, 8), rand(0, 2), c.z + rand(-8, 8), 0, rand(5, 9), 0, 1.2, [.7, .5, 1], .2, 0, 0, .8);
-      if (simTime - t0 > 2.5) return false;
+      if (simTime - t0 > 2.5 * curTune().dur) return false;
     } });
     snd.hole(); toast('🙃 Up we go!');
   } });
@@ -361,14 +361,14 @@ def('magnet', { label: 'Magnet', cat: 'exotic', price: 200, emoji: '🧲', desc:
       for (const q of nearObjs(c, 11)) { if (q === o) continue; const p = q.body.position, d = V(c.x - p.x, c.y + 1 - p.y, c.z - p.z), L = d.length() || .1; const s = (q.mat === 'steel' || q.mat === 'gold' ? 34 : 7) / (1 + L * .25);
         q.body.applyImpulse(tImp(d.x / L * q.body.mass * dt * s, d.y / L * q.body.mass * dt * s, d.z / L * q.body.mass * dt * s)); }
       if (Math.random() < .5) { const a = rand(0, 6.28); spawnP(c.x + Math.cos(a) * 3, c.y + rand(0, 2), c.z + Math.sin(a) * 3, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, .7, [.6, .7, 1], .15, 0, 0); }
-      if (simTime - t0 > 3.5) { removeObj(o); return false; }
+      if (simTime - t0 > 3.5 * curTune().dur) { removeObj(o); return false; }
     } }); snd.hole(); } }); snd.whoosh(); } });
 def('laser', { label: 'Laser Satellite', cat: 'exotic', price: 450, emoji: '🛰️', style: 'strike', aoe: 3, desc: 'An orbital beam carves a circle through your build',
   fire({ target }) {
     const t0 = simTime, beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 80, 10, 1, true), glowMat(0xff3050, .8)), core = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 80, 6, 1, true), glowMat(0xffffff)); beam.add(core); scene.add(beam);
     let ate = 0;
     afxPush({ upd() {
-      const k = simTime - t0, a = k * 2.6, x = target.x + Math.cos(a) * 2.6 * Math.min(1, k), z = target.z + Math.sin(a) * 2.6 * Math.min(1, k);
+      const k = (simTime - t0) / curTune().dur, a = k * 2.6, x = target.x + Math.cos(a) * 2.6 * Math.min(1, k), z = target.z + Math.sin(a) * 2.6 * Math.min(1, k);
       beam.position.set(x, 40, z); beam.material.opacity = .8 * Math.min(1, k * 4, (2.8 - k) * 3);
       flash.color.setHex(0xff4060); flash.position.set(x, 1, z); flash.intensity = 40;
       let n = 0; for (const o of nearObjs(V(x, 6, z), 14, isBlock).sort((p, q) => q.body.position.y - p.body.position.y)) { if (Math.hypot(o.body.position.x - x, o.body.position.z - z) > 1) continue; if (n++ > 2) break; ignite(o, 1); vaporize(o, [1, .3, .4], 6); ate++; }
@@ -397,7 +397,7 @@ def('ducks', { label: 'Duck Swarm', cat: 'silly', price: 60, emoji: '🦆', styl
   mesh: () => { const g = new THREE.Group(), y = stdMat(0xffd21f); const b = sphereMesh(.3, y); b.scale.set(1.2, .9, 1); g.add(b); const h = sphereMesh(.18, y); h.position.set(.25, .3, 0); g.add(h);
     const bk = new THREE.Mesh(new THREE.ConeGeometry(.07, .18, 6), stdMat(0xff7a1a)); bk.rotation.z = -Math.PI / 2; bk.position.set(.45, .28, 0); g.add(bk); return g; },
   fire({ target }) {
-    for (let i = 0; i < 40; i++) later(i * .04, () => { spawnBody('ducks', { kind: 'ball', r: .32 }, 3, V(target.x + rand(-4, 4), target.y + rand(16, 24), target.z + rand(-4, 4)), V(rand(-1, 1), -6, rand(-1, 1)), ARSENAL.ducks.mesh(), { expire: simTime + 12 }, { rest: .7 }); if (i % 6 === 0) snd.quack(); });
+    for (let i = 0; i < nCount(40); i++) later(i * .04, () => { spawnBody('ducks', { kind: 'ball', r: .32 }, 3, V(target.x + rand(-4, 4), target.y + rand(16, 24), target.z + rand(-4, 4)), V(rand(-1, 1), -6, rand(-1, 1)), ARSENAL.ducks.mesh(), { expire: simTime + 12 }, { rest: .7 }); if (i % 6 === 0) snd.quack(); });
   } });
 
 // C4 detonator button

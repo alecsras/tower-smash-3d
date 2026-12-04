@@ -14,7 +14,7 @@ function radialPush(c, R, K, up = .3, filter) {
 }
 // blocks whose centre lies within `w` of the ray o0 + dir*t, 0 < t < len, nearest first
 function rayBlocks(o0, dir, len, w, filter = isBlock) {
-  const out = [];
+  const out = []; len = tReach(len);
   for (const o of nearObjs(o0.clone().addScaledVector(dir, len / 2), len / 2 + 1, filter)) { const rel = bpos(o).sub(o0), t = rel.dot(dir); if (t < 0 || t > len) continue;
     if (rel.addScaledVector(dir, -t).length() < w) out.push([t, o]); }
   return out.sort((a, b) => a[0] - b[0]).map(e => e[1]);
@@ -52,7 +52,7 @@ def('golf', { label: 'Golf Barrage', cat: 'kinetic', price: 70, emoji: '⛳', st
   mesh: () => sphereMesh(.12, stdMat(0xf4f4f0, { roughness: .3 })),
   fire({ o0, dir }) {
     const g = shared('golfG', () => new THREE.SphereGeometry(.12, 10, 8)), m = shared('golfM', () => stdMat(0xf4f4f0, { roughness: .3 }));
-    for (let i = 0; i < 30; i++) later(i * .045, () => { const d = dir.clone().add(V(rand(-.04, .04), rand(-.02, .05), rand(-.04, .04))).normalize(), mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
+    for (let i = 0; i < nCount(30); i++) later(i * .045, () => { const d = dir.clone().add(V(rand(-.04, .04), rand(-.02, .05), rand(-.04, .04))).normalize(), mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
       spawnBody('golfball', { kind: 'ball', r: .12 }, 2.5, o0, d.multiplyScalar(58), mesh, { expire: simTime + 5 }, { rest: .85, gs: .6 }); if (i % 4 === 0) snd.clack(.6); });
   } });
 def('javelin', { label: 'Javelin', cat: 'kinetic', price: 110, emoji: '🔱', style: 'beam', desc: 'A long steel spear that skewers deep into the tower',
@@ -78,7 +78,7 @@ def('sawblade', { label: 'Saw Blade', cat: 'kinetic', price: 190, emoji: '🪚',
 def('bearings', { label: 'Ball Bearings', cat: 'kinetic', price: 130, emoji: '🔩', style: 'strike', aoe: 3, desc: '150 steel bearings pour down and roll into every gap',
   fire({ target }) {
     const g = shared('brgG', () => new THREE.SphereGeometry(.13, 8, 6)), mt = shared('brgM', () => stdMat(0xd0d6dc, { metalness: .9, roughness: .15 }));
-    for (let i = 0; i < 150; i++) later(i * .012, () => { const mesh = new THREE.Mesh(g, mt);
+    for (let i = 0; i < nCount(150); i++) later(i * .012, () => { const mesh = new THREE.Mesh(g, mt);
       spawnBody('bearing', { kind: 'ball', r: .13 }, 3, V(target.x + rand(-1.2, 1.2), target.y + rand(14, 18), target.z + rand(-1.2, 1.2)), V(0, -10, 0), mesh, { expire: simTime + 10 }, { rest: .35, fric: .1 }); if (i % 25 === 0) snd.tink(1); });
   } });
 def('safe', { label: 'Falling Safe', cat: 'kinetic', price: 150, emoji: '🗄️', style: 'strike', aoe: 2, desc: 'A one-tonne steel safe drops straight down',
@@ -91,7 +91,7 @@ def('safe', { label: 'Falling Safe', cat: 'kinetic', price: 150, emoji: '🗄️
 def('avalanche', { label: 'Boulder Avalanche', cat: 'kinetic', price: 280, emoji: '🏔️', style: 'strike', aoe: 6, desc: 'A dozen boulders thunder in along the ground',
   fire({ target }) {
     const side = sideDir(), mt = shared('rockM', () => stdMat(0x7d746a, { roughness: 1, flatShading: true }));
-    for (let i = 0; i < 12; i++) later(i * .12, () => { const r = rand(.6, 1.1), off = rand(-5, 5), m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mt); m.castShadow = true;
+    for (let i = 0; i < nCount(12); i++) later(i * .12, () => { const r = rand(.6, 1.1), off = rand(-5, 5), m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mt); m.castShadow = true;
       const from = V(target.x - side.x * 26 + side.z * off, r + 2, target.z - side.z * 26 - side.x * off);
       const o = spawnBody('boulder2', { kind: 'ball', r }, 260 * r * r * r, from, V(side.x * 24, 0, side.z * 24), m, { expire: simTime + 9 }, { rest: .1 });
       o.body.setAngularVelocity(side.z * 8, 0, -side.x * 8); });
@@ -100,7 +100,7 @@ def('avalanche', { label: 'Boulder Avalanche', cat: 'kinetic', price: 280, emoji
 def('volley', { label: 'Cannon Volley', cat: 'kinetic', price: 240, emoji: '🏴‍☠️', style: 'strike', aoe: 5, desc: 'Eight cannons fire at once from all around the arena',
   fire({ target }) {
     const mt = shared('cbM', () => stdMat(0x22252a, { metalness: .6 }));
-    for (let i = 0; i < 8; i++) later(i * .08, () => { const a = i / 8 * 6.28 + rand(-.2, .2), from = V(target.x + Math.cos(a) * 24, 3, target.z + Math.sin(a) * 24);
+    for (let i = 0; i < nCount(8); i++) later(i * .08, () => { const a = i / nCount(8) * 6.28 + rand(-.2, .2), from = V(target.x + Math.cos(a) * 24, 3, target.z + Math.sin(a) * 24);
       const to = V(target.x + rand(-2, 2), target.y + rand(0, 3), target.z + rand(-2, 2));
       spawnBody('cannonball', { kind: 'ball', r: .42 }, 90, from, arcVel(from, to, 42), sphereMesh(.42, mt), { expire: simTime + 8 });
       for (let j = 0; j < 12; j++) spawnSmoke(from.x, from.y, from.z, rand(-1, 1), rand(.5, 2), rand(-1, 1), rand(1.5, 2.5), rand(1, 1.8), [.75, .73, .7], .6);
@@ -116,7 +116,7 @@ def('girder', { label: 'Steel Girder', cat: 'kinetic', price: 200, emoji: '🏗�
 def('bowlrain', { label: 'Bowling Barrage', cat: 'kinetic', price: 160, emoji: '🎳', style: 'beam', desc: 'Ten bowling balls roll out in a fan along the floor',
   fire({ o0, target }) {
     const dir = flatDir(V(target.x - o0.x, 0, target.z - o0.z)), side = V(-dir.z, 0, dir.x), cols = [0x2a3cff, 0xd4202c, 0x1b1b1b, 0x8a2be2, 0x10a050];
-    for (let i = 0; i < 10; i++) later(i * .07, () => { const off = (i - 4.5) * .9, from = V(o0.x + side.x * off, .5, o0.z + side.z * off);
+    for (let i = 0; i < nCount(10); i++) later(i * .07, () => { const off = (i - (nCount(10) - 1) / 2) * .9, from = V(o0.x + side.x * off, .5, o0.z + side.z * off);
       const o = spawnBody('bowl2', { kind: 'ball', r: .45 }, 70, from, dir.clone().multiplyScalar(26).addScaledVector(side, off * .3), sphereMesh(.45, stdMat(cols[i % 5], { roughness: .15 })), { expire: simTime + 8 }, { rest: .15 });
       o.body.setAngularVelocity(dir.z * -20, 0, dir.x * 20); });
     snd.rumble();
@@ -143,7 +143,7 @@ def('mortar', { label: 'Mortar', cat: 'explosive', price: 170, emoji: '🪖', st
   mesh: () => grp(cyl(.16, .16, .6, stdMat(0x4e5a3a)), at((() => { const c = new THREE.Mesh(new THREE.ConeGeometry(.16, .3, 12), stdMat(0x4e5a3a)); c.rotation.x = Math.PI; return c; })(), 0, -.45, 0)),
   fire({ target }) {
     snd.bang(); toast('🪖 Shells away…');
-    for (let i = 0; i < 3; i++) later(1.1 + i * .35, () => { const p = V(target.x + rand(-1.5, 1.5), target.y + 26, target.z + rand(-1.5, 1.5));
+    for (let i = 0; i < nCount(3); i++) later(1.1 + i * .35, () => { const p = V(target.x + rand(-1.5, 1.5), target.y + 26, target.z + rand(-1.5, 1.5));
       hiddenBomb('mortar', p, V(0, -30, 0), ARSENAL.mortar.mesh(), 1.4, { trail: [.8, .8, .8] }); noise(.6, 'bandpass', 1800, .15, 6); });
   } });
 def('mirv', { label: 'MIRV', cat: 'explosive', price: 420, emoji: '🌠', style: 'strike', aoe: 7, desc: 'One warhead falls, splits into eight, and blankets the area',
@@ -152,14 +152,14 @@ def('mirv', { label: 'MIRV', cat: 'explosive', price: 420, emoji: '🌠', style:
     const o = spawnBody('mirv', { kind: 'ball', r: .3 }, 20, V(target.x, target.y + 40, target.z), V(0, -22, 0), ARSENAL.mirv.mesh(), { trail: [1, .7, .3], expire: simTime + 6 }, { gs: .4 });
     afxPush({ upd() { if (o.gone) return false; const p = o.body.position; if (p.y > target.y + 12) return;
       const c = bpos(o); removeObj(o); ringFX(c, .6, 0xffd090); snd.pop();
-      for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + rand(-.3, .3), s = i ? rand(2.5, 4.5) : 0; hiddenBomb('bomblet', c, V(Math.cos(a) * s, -14, Math.sin(a) * s), sphereMesh(.2, stdMat(0x333333)), 1, { trail: [1, .6, .2] }); }
+      for (let i = 0; i < nCount(8); i++) { const a = i / nCount(8) * 6.28 + rand(-.3, .3), s = i ? rand(2.5, 4.5) : 0; hiddenBomb('bomblet', c, V(Math.cos(a) * s, -14, Math.sin(a) * s), sphereMesh(.2, stdMat(0x333333)), 1, { trail: [1, .6, .2] }); }
       return false; } });
     snd.wind(); toast('🌠 Warhead inbound');
   } });
 def('mines', { label: 'Landmines', cat: 'explosive', price: 190, emoji: '⚠️', style: 'strike', aoe: 5, desc: 'Scatters 10 mines — anything that moves near one sets it off',
   fire({ target }) {
     const mt = shared('mineM', () => stdMat(0x3a3f32, { metalness: .4 })), lt = shared('mineL', () => glowMat(0xff2020));
-    for (let i = 0; i < 10; i++) { const a = rand(0, 6.28), r = rand(1.5, 5.5), p = V(target.x + Math.cos(a) * r, .1, target.z + Math.sin(a) * r);
+    for (let i = 0; i < nCount(10); i++) { const a = rand(0, 6.28), r = rand(1.5, 5.5), p = V(target.x + Math.cos(a) * r, .1, target.z + Math.sin(a) * r);
       const m = grp(cyl(.32, .36, .14, mt, 16), at(sphereMesh(.06, lt), 0, .1, 0)); m.position.copy(p); m.scale.setScalar(.01); scene.add(m);
       const life = rand(9, 12); let armed = false, gone = false;
       const blow = () => { if (gone) return; gone = true; dropMesh(m); explodeAt(V(p.x, .35, p.z), 1.15); };
@@ -172,7 +172,7 @@ def('airstrike', { label: 'Airstrike', cat: 'explosive', price: 360, emoji: '�
   mesh: () => grp(cyl(.12, .12, 1.1, stdMat(0xcfd4da)), at(new THREE.Mesh(new THREE.ConeGeometry(.12, .3, 10), stdMat(0x444444)), 0, .7, 0)),
   fire({ target }) {
     const side = sideDir();
-    for (let i = 0; i < 6; i++) later(.3 + i * .22, () => { const from = V(target.x - side.x * 30 + rand(-4, 4), 32, target.z - side.z * 30 + rand(-4, 4)), to = V(target.x + rand(-3, 3), target.y + rand(-.5, 2), target.z + rand(-3, 3));
+    for (let i = 0; i < nCount(6); i++) later(.3 + i * .22, () => { const from = V(target.x - side.x * 30 + rand(-4, 4), 32, target.z - side.z * 30 + rand(-4, 4)), to = V(target.x + rand(-3, 3), target.y + rand(-.5, 2), target.z + rand(-3, 3));
       const d = to.clone().sub(from).normalize(), m = ARSENAL.airstrike.mesh(); m.quaternion.setFromUnitVectors(UPY, d);
       spawnBody('missile', { kind: 'ball', r: .2 }, 10, from, d.multiplyScalar(48), m, { bomb: true, rocket: true, power: 1.15, trail: [1, .7, .3] }, { gs: 0, lockRot: true }); snd.rocket(); });
     toast('🛩️ Airstrike called in');
@@ -188,7 +188,7 @@ def('crackers', { label: 'Firecrackers', cat: 'explosive', price: 60, emoji: '�
   mesh: () => { const g = new THREE.Group(); for (let i = 0; i < 6; i++) g.add(at(cyl(.05, .05, .25, stdMat(0xd81e1e), 8), (i - 2.5) * .1, 0, 0)); return g; },
   fire(ctx) { lob('crackers', ctx, { bomb: true, power: .3, onBoom(o) {
     const c = bpos(o); removeObj(o);
-    for (let i = 0; i < 24; i++) later(i * .07, () => { const p = V(c.x + rand(-2, 2), c.y + rand(0, .6), c.z + rand(-2, 2)); explodeAt(p, .28, 'spark'); burst(p, 8, [[1, .2, .2], [1, .9, .3]], 5, .2); snd.bang(); });
+    for (let i = 0; i < nCount(24); i++) later(i * .07, () => { const p = V(c.x + rand(-2, 2), c.y + rand(0, .6), c.z + rand(-2, 2)); explodeAt(p, .28, 'spark'); burst(p, 8, [[1, .2, .2], [1, .9, .3]], 5, .2); snd.bang(); });
   } }); snd.whoosh(); } });
 def('bouncer', { label: 'Bouncing Bomb', cat: 'explosive', price: 150, emoji: '🎱', desc: 'Skips and bounces into the build, then detonates', r: .4, mass: 12, rest: .9,
   mesh: () => grp(sphereMesh(.4, stdMat(0x1c1c1c, { roughness: .2 })), at(sphereMesh(.16, stdMat(0xf0f0f0)), 0, 0, .3)),
@@ -202,26 +202,26 @@ def('chainbomb', { label: 'Chain Bomb', cat: 'explosive', price: 220, emoji: '�
   mesh: () => { const g = new THREE.Group(); for (let i = 0; i < 3; i++) g.add(at(sphereMesh(.18, stdMat(0x5a3a2a)), (i - 1) * .3, 0, 0)); return g; },
   fire(ctx) { const d = flatDir(ctx.dir); lob('chainbomb', ctx, { bomb: true, power: 1, onBoom(o) {
     const c = bpos(o); removeObj(o);
-    for (let i = 0; i < 7; i++) later(i * .16, () => explodeAt(V(c.x + d.x * i * 1.8, Math.max(.4, c.y), c.z + d.z * i * 1.8), 1));
+    for (let i = 0; i < nCount(7); i++) later(i * .16, () => explodeAt(V(c.x + d.x * i * 1.8, Math.max(.4, c.y), c.z + d.z * i * 1.8), 1));
   } }); snd.whoosh(); } });
 def('barrels', { label: 'Barrel Drop', cat: 'explosive', price: 230, emoji: '🪣', style: 'strike', aoe: 4, desc: 'Six red fuel barrels tumble down and go off on impact',
   mesh: () => grp(cyl(.4, .4, 1.1, stdMat(0xc8241c, { metalness: .3 })), at(cyl(.41, .41, .06, stdMat(0x333333)), 0, .3, 0), at(cyl(.41, .41, .06, stdMat(0x333333)), 0, -.3, 0)),
   fire({ target }) {
-    for (let i = 0; i < 6; i++) later(i * .15, () => { const o = spawnBody('barrel', { kind: 'cyl', r: .4, hh: .55 }, 50, V(target.x + rand(-2.5, 2.5), target.y + rand(16, 22), target.z + rand(-2.5, 2.5)), V(0, -6, 0), ARSENAL.barrels.mesh(), { bomb: true, fire: true, power: 1.15 });
+    for (let i = 0; i < nCount(6); i++) later(i * .15, () => { const o = spawnBody('barrel', { kind: 'cyl', r: .4, hh: .55 }, 50, V(target.x + rand(-2.5, 2.5), target.y + rand(16, 22), target.z + rand(-2.5, 2.5)), V(0, -6, 0), ARSENAL.barrels.mesh(), { bomb: true, fire: true, power: 1.15 });
       o.body.setAngularVelocity(rand(-3, 3), rand(-3, 3), rand(-3, 3)); });
     snd.whoosh();
   } });
 def('sonic', { label: 'Sonic Boom', cat: 'explosive', price: 260, emoji: '🔊', style: 'beam', desc: 'A cone of pure pressure — flattens everything in front of you',
   fire({ o0, dir }) {
     let n = 0;
-    for (const o of nearObjs(o0.clone().addScaledVector(dir, 14), 16)) { const rel = bpos(o).sub(o0), L = rel.length() || .1, cos = rel.dot(dir) / L; if (cos < .8 || L > 28) continue;
-      const f = 26 * (1 - L / 30) * (cos - .7) * 3.3; push(o, dir.x * f, dir.y * f + f * .25, dir.z * f); if (L < 12 && Math.random() < .4) { if (canFracture(o)) pendingFracture.add(o); } n++; }
+    const SR = tReach(28); for (const o of nearObjs(o0.clone().addScaledVector(dir, SR / 2), SR / 2 + 2)) { const rel = bpos(o).sub(o0), L = rel.length() || .1, cos = rel.dot(dir) / L; if (cos < .8 || L > SR) continue;
+      const f = 26 * (1 - L / (SR + 2)) * (cos - .7) * 3.3; push(o, dir.x * f, dir.y * f + f * .25, dir.z * f); if (L < 12 && Math.random() < .4) { if (canFracture(o)) pendingFracture.add(o); } n++; }
     for (let s = 2; s < 26; s += 2) later(s * .012, () => { const p = o0.clone().addScaledVector(dir, s); for (let i = 0; i < 10; i++) { const a = rand(0, 6.28), r = s * .45; spawnP(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r * .6, p.z + Math.sin(a) * r, dir.x * 10, dir.y * 10, dir.z * 10, .35, [.85, .9, 1], .5, 0, 3, .35); } });
     whiteFlash(.25, .4); snd.boom(); snd.rumble(); shake = .9; if (n) toast(`🔊 Blasted ${n}`);
   } });
 def('barrage', { label: 'Rocket Barrage', cat: 'explosive', price: 380, emoji: '🎇', style: 'strike', aoe: 6, desc: 'Sixteen rockets launch from behind you and saturate the target',
   fire({ target, o0 }) {
-    for (let i = 0; i < 16; i++) later(i * .09, () => { const from = V(o0.x + rand(-2, 2), Math.max(1.5, o0.y), o0.z + rand(-2, 2)), to = V(target.x + rand(-4, 4), target.y + rand(-.5, 3), target.z + rand(-4, 4));
+    for (let i = 0; i < nCount(16); i++) later(i * .09, () => { const from = V(o0.x + rand(-2, 2), Math.max(1.5, o0.y), o0.z + rand(-2, 2)), to = V(target.x + rand(-4, 4), target.y + rand(-.5, 3), target.z + rand(-4, 4));
       const d = to.clone().sub(from).normalize(); d.y += .25; d.normalize();
       spawnProj('rocket', from, d.multiplyScalar(30), { bomb: true, rocket: true, power: .75, noCap: true, trail: [1, .75, .3] }); snd.rocket(); });
   } });
@@ -296,7 +296,7 @@ def('thunder', { label: 'Thunderstorm', cat: 'elemental', price: 360, emoji: '�
   fire({ target }) {
     const cloud = new THREE.Mesh(new THREE.SphereGeometry(8, 18, 10), new THREE.MeshBasicMaterial({ color: 0x3a3f48, transparent: true, opacity: 0, depthWrite: false })); cloud.scale.y = .25; cloud.position.set(target.x, 26, target.z); scene.add(cloud);
     timed(5.5, k => { cloud.material.opacity = .6 * Math.min(1, k * 2, (5.5 - k) * 2); }, { end() { dropMesh(cloud); }, kill() { dropMesh(cloud); } });
-    for (let i = 0; i < 12; i++) later(.6 + i * .38 + rand(0, .15), () => { const p = V(target.x + rand(-6, 6), 0, target.z + rand(-6, 6));
+    for (let i = 0; i < nCount(12); i++) later(.6 + i * .38 + rand(0, .15), () => { const p = V(target.x + rand(-6, 6), 0, target.z + rand(-6, 6));
       const top = nearObjs(V(p.x, 8, p.z), 16, o => isBlock(o) && hdist(o, p) < 1.5).reduce((a, o) => Math.max(a, o.body.position.y + .5), .2); p.y = top;
       boltFX(V(p.x + rand(-3, 3), 25, p.z + rand(-3, 3)), p); flash.color.setHex(0xa8d8ff); flash.position.copy(p); flash.intensity = 110;
       explodeAt(p, .6, 'plasma'); igniteNear(p, 2.5, .7); whiteFlash(.25, .35); snd.zap(); });
@@ -352,7 +352,7 @@ def('disint', { label: 'Disintegrator', cat: 'exotic', price: 380, emoji: '🫥'
   fire({ o0, dir }) {
     const list = rayBlocks(o0, dir, 50, 1.2).slice(0, 140);
     list.forEach((o, i) => later(i * .006, () => vaporize(o, [.4, 1, .5], 4)));
-    beamFX(o0, o0.clone().addScaledVector(dir, 50), 0x50ff80, .3, .9); snd.laser(); noise(.8, 'bandpass', 2600, .3, 2); if (list.length) toast(`🫥 Erased ${list.length}`);
+    beamFX(o0, o0.clone().addScaledVector(dir, tReach(50)), 0x50ff80, .3, .9); snd.laser(); noise(.8, 'bandpass', 2600, .3, 2); if (list.length) toast(`🫥 Erased ${list.length}`);
   } });
 def('gwell', { label: 'Gravity Well', cat: 'exotic', price: 360, emoji: '🪐', desc: 'Lands, crushes everything into a ball — then lets go with a bang', r: .35, mass: 4,
   mesh: () => grp(sphereMesh(.3, stdMat(0x101018, { emissive: 0x3020a0 })), (() => { const r = new THREE.Mesh(new THREE.TorusGeometry(.55, .04, 6, 32), glowMat(0x8a70ff)); r.rotation.x = 1.3; return r; })()),
@@ -432,7 +432,7 @@ def('jelly', { label: 'Jelly Cube', cat: 'silly', price: 90, emoji: '🟩', styl
 def('confetti', { label: 'Confetti Cannon', cat: 'silly', price: 80, emoji: '🎉', style: 'beam', desc: 'A blast of party paper — and 30 surprisingly heavy party favours',
   fire({ o0, dir }) {
     const cols = [0xff4a6a, 0xffd23a, 0x4ad0ff, 0x7aff6a, 0xc07aff];
-    for (let i = 0; i < 30; i++) { const d = dir.clone().add(V(rand(-.12, .12), rand(-.05, .15), rand(-.12, .12))).normalize();
+    for (let i = 0; i < nCount(30); i++) { const d = dir.clone().add(V(rand(-.12, .12), rand(-.05, .15), rand(-.12, .12))).normalize();
       const o = spawnBody('favour', { kind: 'box', hx: .18, hy: .18, hz: .18 }, 6, o0, d.multiplyScalar(rand(34, 46)), box(.36, .36, .36, stdMat(cols[i % 5])), { expire: simTime + 6 }); o.body.setAngularVelocity(rand(-9, 9), rand(-9, 9), rand(-9, 9)); }
     for (let i = 0; i < 200; i++) { const d = dir.clone().add(V(rand(-.3, .3), rand(-.1, .4), rand(-.3, .3))), s = rand(8, 22), c = new THREE.Color(cols[i % 5]); spawnP(o0.x, o0.y, o0.z, d.x * s, d.y * s, d.z * s, rand(1.2, 2.4), [c.r, c.g, c.b], rand(.1, .2), -3, 0); }
     snd.pop(); snd.bang();
@@ -449,7 +449,7 @@ def('sink', { label: 'Kitchen Sink', cat: 'silly', price: 140, emoji: '🚰', de
 def('snowballs', { label: 'Snowball Volley', cat: 'silly', price: 60, emoji: '⛄', style: 'beam', desc: '20 packed snowballs that burst into powder on impact',
   fire({ o0, dir }) {
     const g = shared('snowG', () => new THREE.IcosahedronGeometry(.25, 1)), m = shared('snowM', () => stdMat(0xf4f8ff, { roughness: .9 }));
-    for (let i = 0; i < 20; i++) later(i * .08, () => { const d = dir.clone().add(V(rand(-.05, .05), rand(0, .07), rand(-.05, .05))).normalize(), mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
+    for (let i = 0; i < nCount(20); i++) later(i * .08, () => { const d = dir.clone().add(V(rand(-.05, .05), rand(0, .07), rand(-.05, .05))).normalize(), mesh = new THREE.Mesh(g, m); mesh.castShadow = true;
       spawnBody('snowball', { kind: 'ball', r: .25 }, 8, o0, d.multiplyScalar(40), mesh, { expire: simTime + 5, onHit(o) { const p = bpos(o); removeObj(o); for (let j = 0; j < 14; j++) spawnP(p.x, p.y, p.z, rand(-3, 3), rand(0, 3), rand(-3, 3), rand(.5, 1), [.95, .97, 1], rand(.1, .25), -6, .5, .9); snd.squish(); } }, { gs: .6 }); });
   } });
 def('beachball', { label: 'Beach Ball', cat: 'silly', price: 70, emoji: '🏖️', desc: 'A huge, floaty, bouncy beach ball. Weirdly effective.', r: 1.5, mass: 40, rest: .85,

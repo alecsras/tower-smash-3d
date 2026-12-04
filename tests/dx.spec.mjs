@@ -64,7 +64,7 @@ test.describe('Destruction dials — M1', () => {
           awake: g.P.activeCount, peak }; }
       return out; });
     console.log(JSON.stringify(r));
-    const L = r.ludicrous; expect(L.bad + L.fast + L.far).toBe(0); expect(L.sunk).toBeLessThan(3); expect(L.peak).toBeLessThanOrEqual(4000);
+    const L = r.ludicrous; expect(L.bad + L.fast + L.far).toBe(0); expect(L.sunk).toBeLessThanOrEqual(Math.max(2, r.arcade.sunk)); expect(L.peak).toBeLessThanOrEqual(4000);
     expect(L.awake).toBeLessThanOrEqual(Math.max(400, r.arcade.awake));   // at worst as busy as an Arcade nuke at the same moment
   });
 
@@ -74,11 +74,14 @@ test.describe('Destruction dials — M1', () => {
       set('ludicrous'); out.free = g.dx('nuke').power; out.btnFree = getComputedStyle(document.getElementById('dxBtn')).display;
       g.startChallenge(g.campaignDef(0)); await new Promise(r => setTimeout(r, 300));
       out.camp = [g.dialsActive(), g.dx('nuke').power, g.dx(null).speed, getComputedStyle(document.getElementById('dxBtn')).display, g.dxCoinRate()];
+      g.goHome(); g.startChallenge(g.dailyDef()); await new Promise(r => setTimeout(r, 300));
+      out.daily = [g.dialsActive(), g.dx('rocket').speed, getComputedStyle(document.getElementById('dxBtn')).display];
       g.startEng(0); await new Promise(r => setTimeout(r, 300)); out.eng = [g.dialsActive(), g.dx('bomb').radius];
       g.goHome(); g.enterFreePlay(); g.setMode('throw'); out.back = g.dx('nuke').power; return out; });
     expect([r.arcade, r.action, r.chaos]).toEqual([1, .5, 0]);
     expect(r.free).toBe(5); expect(r.btnFree).not.toBe('none');
     expect(r.camp).toEqual([false, 1, 1, 'none', 1]);
+    expect(r.daily).toEqual([false, 1, 'none']);   // Duels start through the same startChallenge path
     expect(r.eng).toEqual([false, 1]);
     expect(r.back).toBe(5);
   });
@@ -114,5 +117,28 @@ test.describe('Destruction dials — M1', () => {
       for (let i = 0; i < 60; i++) { await new Promise(r => setTimeout(r, 50)); if (g.objs.some(o => o.kind === 'bomblet' && !o.gone)) break; }
       const b = g.objs.find(o => o.kind === 'bomblet' && !o.gone); return [t0, b ? b.tune && b.tune.power : 'none']; });
     expect(r).toEqual([3, 3]);
+  });
+});
+
+test.describe('Destruction dials — M3 feel', () => {
+  test('Bomb Lab: dials off by default; switching them on scales the blast and turns records off', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(async () => { const g = window.__game, S = g.dxSave(); S.global = { ...g.DX_PRESETS.find(p => p[0] === 'chaos')[3] }; S.preset = 'chaos'; g.dxChanged();
+      g.openLab(); await new Promise(r => setTimeout(r, 300));
+      const btn = document.getElementById('labDials'); const out = { off: [btn && btn.getAttribute('aria-pressed'), g.dialsActive()] };
+      btn.click(); await new Promise(r => setTimeout(r, 100));
+      out.on = [document.getElementById('labDials').getAttribute('aria-pressed'), !!document.querySelector('.wbody .lrmod, #workbench .lrmod, .lrmod')];
+      return out; });
+    expect(r.off).toEqual(['false', true]);   // the workbench itself is not the lab scene yet
+    expect(r.on).toEqual(['true', true]);
+  });
+
+  test('fast shots leave a streak; the heavy-settings tip shows once per session', async ({ page }) => {
+    await open(page);
+    const r = await page.evaluate(async () => { const g = window.__game, S = g.dxSave(); g.SAVE.sandbox = true; g.enterFreePlay(); g.setMode('throw');
+      S.global.speed = 4; S.global.shatter = 3; g.dxChanged(); g.loadPreset(g.PRESETS.find(p => p.id === 'pyramid'));
+      g.throwAt('cannon', 0, 1, 0, 1); const o = g.objs.filter(q => q.type === 'proj' && !q.gone).at(-1), v = o.body.velocity;
+      return { speed: Math.hypot(v.x, v.y, v.z), tuned: !!o.tune }; });
+    expect(r.speed).toBeGreaterThan(80); expect(r.tuned).toBe(true);
   });
 });

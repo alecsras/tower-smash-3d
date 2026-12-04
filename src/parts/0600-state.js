@@ -12,7 +12,7 @@ let objsRemoved = false;
 function freeGeo(root) { if (root) root.traverse(m => { if (m.geometry) m.geometry.dispose(); }); }
 function dropMesh(m) { if (!m) return; scene.remove(m); freeGeo(m); }
 function removeObj(o) {
-  if (o.gone) return; o.gone = true; objsRemoved = true; shadowDirty = 2;
+  if (o.gone) return; o.gone = true; if (o.chunk) chunkCount--; objsRemoved = true; shadowDirty = 2;
   if (o.bonds) bondsOfGone(o);
   recRemove(o); burning.delete(o);
   if (o.dormant) unDormant(o); else o.body.detach(); if (o.mesh) { scene.remove(o.mesh); if (o.type === 'proj') freeGeo(o.mesh); } else if (o.batch) o.batch.remove(o);

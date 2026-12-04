@@ -8,6 +8,13 @@ const gov = { acc: 0, n: 0, slow: 0, done: !!(navigator.webdriver) || SAVE.qmode
 let idleT = 0, skipFrame = false, fpsT = 0;
 // ?debug profiler: ms spent per section, averaged (window.__game.PROF)
 const PROF = { on: false, t: 0, sec: {}, frames: 0, worst: 0 };
+function projTick(o) {
+  if (arsenalTick(o)) return;
+  const age = simTime - o.born, due = o.fuse && simTime >= o.fuse;
+  if (o.cluster && (due || age > .9)) return splitCluster(o);
+  if (o.hole && (due || age > 1.8)) return spawnHole(o);
+  if (o.bomb && (due || age > (o.life || (o.rocket ? 3.5 : 4.5)))) explode(o, o.power || 1);
+}
 function prof(name) { if (!PROF.on) return; const n = performance.now(); if (name !== 'frame') PROF.sec[name] = (PROF.sec[name] || 0) + n - PROF.t; else PROF.t0 = n; PROF.t = n; }
 function profEnd() { if (!PROF.on) return; PROF.frames++; PROF.worst = Math.max(PROF.worst, performance.now() - PROF.t0); }
 function profReport() { const r = {}; for (const [k, v] of Object.entries(PROF.sec)) r[k] = +(v / Math.max(1, PROF.frames)).toFixed(2); r.frames = PROF.frames; r.worst = +PROF.worst.toFixed(1); return r; }
@@ -48,17 +55,13 @@ function tick(now) {
   if (pendingBreak.size) { const l = [...pendingBreak]; pendingBreak.clear(); l.forEach(o => o.tnt ? explode(o, 1.15) : shatter(o)); }
   for (const o of objs) {
     if (o.gone || o.type !== 'proj') continue;
-    if (arsenalTick(o)) continue;
-    const age = simTime - o.born, due = o.fuse && simTime >= o.fuse;
-    if (o.cluster && (due || age > .9)) { splitCluster(o); continue; }
-    if (o.hole && (due || age > 1.8)) { spawnHole(o); continue; }
-    if (o.bomb && (due || age > (o.life || (o.rocket ? 3.5 : 4.5)))) explode(o, o.power || 1);
+    withTune(o.tune, () => projTick(o));   // children (bomblets, holes, sub-volleys) inherit the shot's settings
   }
   if (pendingBoom.length) { const due = pendingBoom.filter(b => simTime >= b.t); pendingBoom = pendingBoom.filter(b => simTime < b.t); due.forEach(b => explode(b.o, 1.15)); }
   for (const o of objs) {
     if (o.gone) continue;
     if (o.type === 'shard' && simTime - o.born > 4) { removeObj(o); continue; }
-    if (o.body.position.y < -30) { removeObj(o); continue; }
+    { const p = o.body.position; if (!(p.y > -30) || Math.abs(p.x) > 400 || Math.abs(p.z) > 400) { removeObj(o); continue; } }   // fell off, flew off, or broke
     syncMesh(o);
     if (o.pop) { o.pop = Math.max(0, o.pop - rawDt * 7); o.mdirty = true; }
     if (o.rocket) { const v = o.body.velocity, l = v.length() || 1, p = o.body.position; if (l > .5) o.mesh.quaternion.setFromUnitVectors(UPY, new THREE.Vector3(v.x / l, v.y / l, v.z / l));

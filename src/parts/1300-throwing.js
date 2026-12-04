@@ -29,10 +29,12 @@ function pickTarget(x, y) {
 const chargeOf = a => { const t = clamp((performance.now() - a.t0) / CHARGE_MS, 0, 1); return 1 - (1 - t) * (1 - t); };
 // launch velocity that passes through the target at speed v (flatter, faster arc); falls short if v is too low
 function solveVelocity(from, to, v) {
+  v = Math.min(DX_SPEED_MAX, v * (TUNE || dxOf(typeof curProj !== 'undefined' && mode === 'throw' ? curProj : null)).speed);   // Launch speed, aim still lands
   const g = -GRAV, dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, D = Math.hypot(dx, dz) || .001;
   const v2 = v * v, disc = v2 * v2 - g * (g * D * D + 2 * dy * v2);
   const reach = disc >= 0, th = reach ? Math.atan((v2 - Math.sqrt(disc)) / (g * D)) : Math.PI / 4;
-  return { vel: new THREE.Vector3(dx / D * v * Math.cos(th), v * Math.sin(th), dz / D * v * Math.cos(th)), reach };
+  const vel = new THREE.Vector3(dx / D * v * Math.cos(th), v * Math.sin(th), dz / D * v * Math.cos(th)); vel._tuned = true;
+  return { vel, reach };
 }
 function throwProj(vel, target, pw = 1) {
   if (lab) { labTap(vel, target); return; }   // Bomb Lab: taps place / drop / throw the designed bomb
@@ -42,7 +44,7 @@ function throwProj(vel, target, pw = 1) {
   if (!(SAVE.stats && SAVE.stats.throw)) track('first_throw');
   track('throw');
   coach('shoot'); const nBefore = objs.length;
-  throwProj0(vel, target, pw);
+  withTune(dx(curProj), () => throwProj0(vel, target, pw));   // the shot's settings, resolved once
   const o = objs.slice(nBefore).find(q => q.type === 'proj'); if (o) followShot(o); else { if (followOn && !homeTarget && mode === 'throw') homeTarget = cam.target.clone(); followBoom(target); }
 }
 function throwProj0(vel, target, pw) {
@@ -54,9 +56,9 @@ function throwProj0(vel, target, pw) {
   else shape = { kind: 'hull', points: new Float32Array(rockData(p.r * f).v.flat()), radius: p.r * f * 1.15, vol: 4 / 3 * Math.PI * (p.r * f) ** 3 * .8 };
   let quat = new Q4();
   if (p.shape === 'box') { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), vel.clone().normalize()); quat = new Q4(q.x, q.y, q.z, q.w); }
-  const body = new P.PBody({ shape, mass: p.mass * f * f * f, pos: new V3(o0.x, o0.y, o0.z), quat, fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1 });
+  const body = new P.PBody({ shape, mass: p.mass * f * f * f * curTune().mass, pos: new V3(o0.x, o0.y, o0.z), quat, fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1 });
   body.velocity.set(vel.x, vel.y, vel.z); body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
-  const o = addObj({ body, mesh: makeProjMesh(curProj, f), type: 'proj', kind: curProj, bomb: !!p.bomb, power: Math.pow(f, .8), launched: true, born: simTime });
+  const o = addObj({ body, mesh: makeProjMesh(curProj, f), type: 'proj', kind: curProj, bomb: !!p.bomb, power: Math.pow(f, .8), launched: true, born: simTime, tune: TUNE });
   const projs = objs.filter(q => q.type === 'proj' && !q.gone && !q.noCap);
   if (projs.length > 8) removeObj(projs[0]);
   snd.whoosh();

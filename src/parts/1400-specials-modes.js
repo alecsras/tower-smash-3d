@@ -60,11 +60,13 @@ function makeSpecialMesh(kind) {
 function spawnProj(kind, pos, vel, extra = {}) {
   const p = PROJ[kind] || { r: .17, mass: .8, rest: .2, shape: 'sphere' };
   const shape = p.shape === 'rock' ? { kind: 'hull', points: new Float32Array(rockData(p.r).v.flat()), radius: p.r * 1.15, vol: 4 / 3 * Math.PI * p.r ** 3 * .8 } : { kind: 'ball', r: p.r };
-  const body = new P.PBody({ shape, mass: p.mass, pos: new V3(pos.x, pos.y, pos.z), fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1, ...(extra.body || {}) });
+  const t = curTune(); vel = tuneVel(vel);
+  const body = new P.PBody({ shape, mass: p.mass * t.mass, pos: new V3(pos.x, pos.y, pos.z), fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1, ...(extra.body || {}) });
   body.velocity.set(vel.x, vel.y, vel.z);
+  if (extra.timer && t.fuse) extra.life = t.fuse;
   if (!extra.body || !extra.body.lockRot) body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
   delete extra.body;
-  return addObj({ body, mesh: makeSpecialMesh(kind), type: 'proj', kind, launched: true, born: simTime, ...extra });
+  return addObj({ body, mesh: makeSpecialMesh(kind), type: 'proj', kind, launched: true, born: simTime, ...extra, tune: TUNE || undefined });
 }
 function throwSpecial(kind, vel, target, pw) {
   const o0 = launchOrigin();
@@ -262,7 +264,7 @@ function comboCheck(down) {
   if (lab) return;   // Bomb Lab: free bombs, so no coins, score or combo pop-ups — the report card is the reward
   if (lastDown == null || down < lastDown) { lastDown = down; scoreReset(); return; }
   const d = down - lastDown; lastDown = down;
-  if (d > 0 && !chal) { SAVE.coinFrac += d / 6; const c = Math.floor(SAVE.coinFrac); if (c) { SAVE.coinFrac -= c; addCoins(c, c >= 5); } }
+  if (d > 0 && !chal) { SAVE.coinFrac += d / 6 * dxCoinRate(); const c = Math.floor(SAVE.coinFrac); if (c) { SAVE.coinFrac -= c; addCoins(c, c >= 5); } }
   if (d < 3) return;
   const el = document.createElement('div'); el.className = 'pop'; el.textContent = '+' + d;
   el.style.left = `calc(50% + ${rand(-60, 60)}px)`; document.body.appendChild(el); setTimeout(() => el.remove(), 1100);
@@ -377,6 +379,7 @@ function checkBlorbs() {
 // ---- generic challenge engine (campaign, demolition, daily, duels) ----
 // def: {title, setup(), ammo:[[kind,size,n]] | pool:{n, maxSize}, goal:'pct'|'blorb', stars:[..] (pct), onResult(res)->{msg,next,extra}, hud?}
 function startChallenge(def) {
+  dxModeNotice();
   goGame(); closeAllSheets(); paused = false; sceneIsFree = false; logAct('level ' + def.title);
   clearFields(); $('result').classList.remove('open'); $('levels').classList.remove('open');
   if (eng) endEng();

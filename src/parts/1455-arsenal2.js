@@ -3,11 +3,12 @@
 // Per-frame effects throttle their block searches (every ~0.1 s) so they stay cheap on 2–3k block builds.
 
 // ---- shared helpers ----
-const push = (o, x, y, z) => { const m = o.body.mass; o.body.applyImpulse(new V3(x * m, y * m, z * m)); };
+const push = (o, x, y, z) => { const m = o.body.mass; o.body.applyImpulse(tImp(x * m, y * m, z * m)); };
 const hdist = (o, c) => Math.hypot(o.body.position.x - c.x, o.body.position.z - c.z);
 const bpos = o => V(o.body.position.x, o.body.position.y, o.body.position.z);
 function crackNear(c, R, chance = 1) { for (const o of nearObjs(c, R, isBlock)) if (Math.random() < chance) { if (o.breakable) pendingBreak.add(o); else if (canFracture(o)) pendingFracture.add(o); } }
 function radialPush(c, R, K, up = .3, filter) {
+  R = tRad(R);
   for (const o of nearObjs(c, R, filter)) { const p = o.body.position, d = V(p.x - c.x, p.y - c.y, p.z - c.z), L = d.length() || .1, f = K * (1 - L / R);
     if (f > 0) push(o, d.x / L * f, d.y / L * f + up * f, d.z / L * f); }
 }
@@ -26,8 +27,9 @@ function moveBlock(o, p, awake = true) {
 function toIce(o) { if (o.mat === 'ice' || o.mat === 'tnt') return null; const n = respawnAs(o, { ...o.spec, mat: 'ice' }, false); n.breakable = true; n.body.setVelocity(0, 0, 0); return n; }
 // an effect that runs `fn(k, dt)` every frame for `dur` seconds and calls `tick(k)` every `every` seconds
 function timed(dur, fn, { every = .1, tick, end, kill } = {}) {
+  dur = tDur(dur);   // Duration setting
   const t0 = simTime; let next = 0;
-  AFX.push({ upd(dt) { const k = simTime - t0; if (fn && fn(k, dt) === false) { if (end) end(); return false; }
+  afxPush({ upd(dt) { const k = simTime - t0; if (fn && fn(k, dt) === false) { if (end) end(); return false; }
     if (tick && simTime >= next) { next = simTime + every; tick(k); }
     if (k > dur) { if (end) end(); return false; } }, kill });
 }
@@ -148,7 +150,7 @@ def('mirv', { label: 'MIRV', cat: 'explosive', price: 420, emoji: '🌠', style:
   mesh: () => grp(cyl(.3, .3, 1.4, stdMat(0xe8e8e8)), at(new THREE.Mesh(new THREE.ConeGeometry(.3, .6, 12), stdMat(0xd03030)), 0, -1, 0)),
   fire({ target }) {
     const o = spawnBody('mirv', { kind: 'ball', r: .3 }, 20, V(target.x, target.y + 40, target.z), V(0, -22, 0), ARSENAL.mirv.mesh(), { trail: [1, .7, .3], expire: simTime + 6 }, { gs: .4 });
-    AFX.push({ upd() { if (o.gone) return false; const p = o.body.position; if (p.y > target.y + 12) return;
+    afxPush({ upd() { if (o.gone) return false; const p = o.body.position; if (p.y > target.y + 12) return;
       const c = bpos(o); removeObj(o); ringFX(c, .6, 0xffd090); snd.pop();
       for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28 + rand(-.3, .3), s = i ? rand(2.5, 4.5) : 0; hiddenBomb('bomblet', c, V(Math.cos(a) * s, -14, Math.sin(a) * s), sphereMesh(.2, stdMat(0x333333)), 1, { trail: [1, .6, .2] }); }
       return false; } });
@@ -424,7 +426,7 @@ def('jelly', { label: 'Jelly Cube', cat: 'silly', price: 90, emoji: '🟩', styl
   fire({ target }) {
     const o = spawnBody('jelly', { kind: 'box', hx: 1.2, hy: 1.2, hz: 1.2 }, 160, V(target.x, target.y + 20, target.z), V(0, -5, 0), ARSENAL.jelly.mesh(), { expire: simTime + 10 }, { rest: .95, fric: .3 });
     o.body.setAngularVelocity(rand(-2, 2), rand(-1, 1), rand(-2, 2));
-    AFX.push({ upd() { if (o.gone) return false; const v = o.body.velocity, s = Math.min(.25, Math.hypot(v.x, v.y, v.z) * .01); o.mesh.scale.set(1 + s * Math.sin(simTime * 25), 1 - s * Math.sin(simTime * 25), 1 + s * Math.sin(simTime * 25)); } });
+    afxPush({ upd() { if (o.gone) return false; const v = o.body.velocity, s = Math.min(.25, Math.hypot(v.x, v.y, v.z) * .01); o.mesh.scale.set(1 + s * Math.sin(simTime * 25), 1 - s * Math.sin(simTime * 25), 1 + s * Math.sin(simTime * 25)); } });
     snd.boing(1);
   } });
 def('confetti', { label: 'Confetti Cannon', cat: 'silly', price: 80, emoji: '🎉', style: 'beam', desc: 'A blast of party paper — and 30 surprisingly heavy party favours',

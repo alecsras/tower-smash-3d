@@ -28,7 +28,7 @@
 <div id="hint"></div>
 <div id="toast"></div>
 <button class="ib" id="rotL" aria-label="Rotate view left">◀</button><button class="ib" id="rotR" aria-label="Rotate view right">▶</button>
-<div id="dock"><div id="sizebar"></div><div class="dockrow"><div id="modeSeg"><button id="mBuild" class="on">Build</button><button id="mThrow">Smash</button></div><div id="toolbar"></div><div id="cats"></div></div><div id="tray"></div></div><div id="camBox"><button class="iconbtn" id="camBtn" aria-label="Camera options" aria-expanded="false"></button><div id="camOpts"><button id="camFit">Frame the build</button><button id="camFollow">Follow shots</button><button id="camFree">Free camera</button></div></div><div id="coach"><span id="coachTxt"></span><button id="coachSkip">Skip</button></div><button id="detBtn" class="pill">💥 Detonate</button>
+<div id="dock"><div id="sizebar"></div><div class="dockrow"><div id="modeSeg"><button id="mBuild" class="on">Build</button><button id="mThrow">Smash</button></div><div id="toolbar"></div><div id="cats"></div></div><div id="tray"></div></div><div id="camBox"><button class="iconbtn" id="dxBtn" aria-label="Destruction dials" style="display:none">🎮</button><button class="iconbtn" id="camBtn" aria-label="Camera options" aria-expanded="false"></button><div id="camOpts"><button id="camFit">Frame the build</button><button id="camFollow">Follow shots</button><button id="camFree">Free camera</button></div></div><div id="coach"><span id="coachTxt"></span><button id="coachSkip">Skip</button></div><button id="detBtn" class="pill">💥 Detonate</button>
 <div id="charge"><div class="ring"></div><span id="chargeTxt"></span></div>
 <button id="customBtn">📐 Custom</button>
 <button id="levelsBtn">🏆 Levels</button>
@@ -109,6 +109,7 @@
 <div id="intro" class="screen"><div class="icard" id="introCard"></div></div>
 <div id="crash" class="screen"><div class="icard"><div class="art">🧯</div><h2>Something broke</h2><p>The game hit an error. Your coins and builds are saved. Reload to keep playing — and please send us the report so we can fix it.</p><div class="row"><button class="btn secondary" id="crashSend">Send report</button><button class="btn primary" id="crashReload">Reload</button></div></div></div>
 <div id="pause" class="msheet"><div class="sheet"><div class="mh"><span>Paused</span><button id="pauseX" aria-label="Resume"></button></div><div class="menulist" id="pauseList"></div></div></div>
+<div id="dxSheet" class="msheet"><div class="sheet"><div class="mh"><span>Destruction</span><button id="dxX" aria-label="Close">✕</button></div><div id="dxBody"></div></div></div>
 <div id="settings" class="msheet"><div class="sheet"><div class="mh"><span>Settings</span><button id="settingsX" aria-label="Close"></button></div><div id="settingsBody"></div></div></div>
 <div id="help" class="msheet"><div class="sheet"><div class="mh"><span>Help</span><button id="helpX" aria-label="Close"></button></div><div class="segtabs scroll" id="helpTabs"></div><div id="helpBody"></div></div></div>
 <div id="feedback" class="msheet"><div class="sheet"><div class="mh"><span>Send feedback</span><button id="fbX" aria-label="Close"></button></div><div id="fbBody"></div></div></div>

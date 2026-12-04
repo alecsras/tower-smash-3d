@@ -17,6 +17,7 @@ function engTop() { let t = 0; for (const o of engBlocks()) t = Math.max(t, o.bo
 function engLock(i) { return i > 0 && !(SAVE.eng[i - 1] > 0) ? 'Get a star on the previous test first' : ''; }
 
 function startEng(i) {
+  dxModeNotice();
   const d = ENG[i];
   goGame(); closeAllSheets(); paused = false; sceneIsFree = false; exitChallenge(); clearFields();
   setMode('build'); clearAll(); setArena(10);

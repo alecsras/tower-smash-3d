@@ -5,7 +5,8 @@ const WCATS = [['all', 'All'], ['classic', 'Classic'], ['power', 'Power'], ['kin
 let wcat = 'all';
 const ARSENAL = {};
 let AFX = [], LATER = [];
-const later = (dt, fn) => LATER.push({ t: simTime + dt, fn });
+const later = (dt, fn) => LATER.push({ t: simTime + dt, fn, tune: TUNE });   // carries the shot's tune
+const afxPush = f => { f._tune = TUNE; AFX.push(f); return f; };          // so do running effects
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const toV3 = v => new V3(v.x, v.y, v.z);
 
@@ -32,9 +33,11 @@ const stdMat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughn
 function sphereMesh(r, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 12), mat); m.castShadow = true; return m; }
 // spawn a projectile with any physics shape
 function spawnBody(kind, shape, mass, pos, vel, mesh, extra = {}, bodyOpts = {}) {
-  const body = new P.PBody({ shape, mass, pos: toV3(pos), fric: .5, rest: .1, ccd: true, ld: 0, ad: .1, ...bodyOpts });
+  const t = curTune(); vel = tuneVel(vel);
+  if (extra.timer && t.fuse) extra = { ...extra, life: t.fuse };
+  const body = new P.PBody({ shape, mass: mass * t.mass, pos: toV3(pos), fric: .5, rest: .1, ccd: true, ld: 0, ad: .1, ...bodyOpts });
   body.velocity.set(vel.x, vel.y, vel.z);
-  return addObj({ body, mesh, type: 'proj', kind, launched: true, born: simTime, noCap: true, ...extra });
+  return addObj({ body, mesh, type: 'proj', kind, launched: true, born: simTime, noCap: true, ...extra, tune: TUNE || undefined });
 }
 const flatDir = d => { const v = V(d.x, 0, d.z); return v.lengthSq() < 1e-4 ? V(0, 0, -1) : v.normalize(); };
 const camFlat = () => { const f = new THREE.Vector3(); camera.getWorldDirection(f); return flatDir(f); };
@@ -59,7 +62,7 @@ function beamFX(a, b, color, width = .12, life = .45) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(width, width, L, 8, 1, true), glowMat(color));
   m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(UPY, d.normalize()); scene.add(m);
   const core = new THREE.Mesh(new THREE.CylinderGeometry(width * .35, width * .35, L, 6, 1, true), glowMat(0xffffff)); m.add(core);
-  AFX.push({ t0: simTime, upd() { const k = (simTime - this.t0) / life; m.material.opacity = core.material.opacity = Math.max(0, 1 - k); if (k >= 1) { dropMesh(m); return false; } } });
+  afxPush({ t0: simTime, upd() { const k = (simTime - this.t0) / life; m.material.opacity = core.material.opacity = Math.max(0, 1 - k); if (k >= 1) { dropMesh(m); return false; } } });
   return m;
 }
 function boltFX(top, bot, color = 0xbfe4ff) {
@@ -73,8 +76,8 @@ function updateFX(dt) {
 }
 function clearArsenal() { for (const f of AFX) if (f.kill) f.kill(); AFX = []; LATER = []; stuck.length = 0; updateDetonate(); for (const s of scorchPool) { s.live = false; s.mesh.visible = false; } }
 function updateArsenal(dt) {
-  if (LATER.length) { const due = LATER.filter(l => simTime >= l.t); LATER = LATER.filter(l => simTime < l.t); due.forEach(l => l.fn()); }
-  if (AFX.length) AFX = AFX.filter(f => { const r = f.upd(dt); if (r === false && f.kill) f.kill(); return r !== false; });
+  if (LATER.length) { const due = LATER.filter(l => simTime >= l.t); LATER = LATER.filter(l => simTime < l.t); due.forEach(l => l.tune ? withTune(l.tune, l.fn) : l.fn()); }
+  if (AFX.length) AFX = AFX.filter(f => { const r = f._tune ? withTune(f._tune, () => f.upd(dt)) : f.upd(dt); if (r === false && f.kill) f.kill(); return r !== false; });
   updateFX(dt);
 }
 // colored burst on top of a normal explosion
@@ -98,7 +101,7 @@ def('wreck', { label: 'Wrecking Ball', cat: 'kinetic', price: 180, emoji: '⛓�
     const anchor = V(target.x, target.y + 22, target.z), start = V(target.x - side.x * 16, Math.max(target.y + 3, 2.5), target.z - side.z * 16);
     const o = spawnBody('wreck', { kind: 'ball', r: 1.3 }, 500, start, V(side.x * 30, 4, side.z * 30), ARSENAL.wreck.mesh(), { expire: simTime + 6 });
     const chain = new THREE.Line(new THREE.BufferGeometry().setFromPoints([anchor, start]), new THREE.LineBasicMaterial({ color: 0x222222 })); scene.add(chain);
-    AFX.push({ upd() { if (o.gone) return false; const p = o.body.position; chain.geometry.setFromPoints([V(anchor.x, anchor.y, anchor.z), V(p.x, p.y, p.z)]); }, kill() { scene.remove(chain); } });
+    afxPush({ upd() { if (o.gone) return false; const p = o.body.position; chain.geometry.setFromPoints([V(anchor.x, anchor.y, anchor.z), V(p.x, p.y, p.z)]); }, kill() { scene.remove(chain); } });
     snd.whoosh();
   } });
 def('ram', { label: 'Battering Ram', cat: 'kinetic', price: 120, emoji: '🪵', style: 'beam', desc: 'A heavy iron-capped log, launched dead straight',
@@ -132,7 +135,7 @@ def('railgun', { label: 'Railgun', cat: 'kinetic', price: 300, emoji: '⚡', sty
     for (const o of nearObjs(mid, 31)) {
       const p = o.body.position, rel = V(p.x - o0.x, p.y - o0.y, p.z - o0.z), t = rel.dot(dir); if (t < 0) continue;
       const off = rel.clone().addScaledVector(dir, -t).length(); if (off > .9 + o.body.boundingRadius * .3) continue;
-      const J = o.body.mass * 22; o.body.applyImpulse(new V3(dir.x * J, dir.y * J + J * .1, dir.z * J));
+      const J = o.body.mass * 22; o.body.applyImpulse(tImp(dir.x * J, dir.y * J + J * .1, dir.z * J));
       if (o.breakable) pendingBreak.add(o); else if (canFracture(o)) pendingFracture.add(o); hits++;
     }
     beamFX(o0, end, 0x6ff3ff, .16, .6);
@@ -145,11 +148,11 @@ def('drill', { label: 'Drill', cat: 'kinetic', price: 200, emoji: '🪛', style:
   fire({ o0, dir }) {
     const m = ARSENAL.drill.mesh(); m.position.copy(o0); m.quaternion.setFromUnitVectors(V(0, 0, -1), dir); scene.add(m);
     const t0 = simTime; let eaten = 0;
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       const k = simTime - t0; m.position.addScaledVector(dir, 15 * dt); m.rotateZ(dt * 30);
       if (k > .1) for (const o of nearObjs(m.position, 1.9, isBlock)) {
         if (o.body.position.distanceTo(m.position) < 1.3) { vaporize(o, MAT_DUST[o.mat] || [.6, .6, .6], 4); eaten++; if (eaten % 4 === 0) snd.crack(); }
-        else { const p = o.body.position, d = V(p.x - m.position.x, p.y - m.position.y, p.z - m.position.z).normalize(); o.body.applyImpulse(new V3(d.x * o.body.mass * .6, .3 * o.body.mass, d.z * o.body.mass * .6)); }
+        else { const p = o.body.position, d = V(p.x - m.position.x, p.y - m.position.y, p.z - m.position.z).normalize(); o.body.applyImpulse(tImp(d.x * o.body.mass * .6, .3 * o.body.mass, d.z * o.body.mass * .6)); }
       }
       if (Math.random() < .6) spawnP(m.position.x, m.position.y, m.position.z, rand(-3, 3), rand(0, 3), rand(-3, 3), .5, [.7, .65, .55], .3, -6, 1);
       if (k > 2.4 || m.position.y < -1) { scene.remove(m); if (eaten) toast(`🪛 Drilled ${eaten} blocks`); return false; }
@@ -172,10 +175,10 @@ def('hook', { label: 'Grapple Hook', cat: 'kinetic', price: 110, emoji: '🪝', 
     const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([o0, o0]), new THREE.LineBasicMaterial({ color: 0x8a6a3a })); scene.add(rope);
     const t0 = simTime, from = o0.clone(), bp = best.body.position;
     const grab = nearObjs(bp, 1.6, isBlock).sort((a, b) => a.body.position.distanceTo(bp) - b.body.position.distanceTo(bp)).slice(0, 5);
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       if (best.gone) return false; const p = best.body.position;
       if (simTime - t0 > .15) for (const g of grab) { if (g.gone) continue; const q = g.body.position, d = V(from.x - q.x, 0, from.z - q.z).normalize(), m = g.body.mass, s = g === best ? 70 : 40;
-        g.body.applyImpulse(new V3(d.x * m * dt * s, m * dt * 16, d.z * m * dt * s)); }
+        g.body.applyImpulse(tImp(d.x * m * dt * s, m * dt * 16, d.z * m * dt * s)); }
       rope.geometry.setFromPoints([from, V(p.x, p.y, p.z)]); if (simTime - t0 > 1.1) return false;
     }, kill() { scene.remove(rope); } });
     snd.whoosh();
@@ -196,7 +199,7 @@ def('shaped', { label: 'Shaped Charge', cat: 'explosive', price: 150, emoji: '�
   fire(ctx) { const d = ctx.dir.clone(); lob('shaped', ctx, { bomb: true, power: .5, onBoom(o) {
       const c = o.body.position.clone(); removeObj(o); explodeAt(c, .5);
       for (const q of nearObjs(c, 10)) { const p = q.body.position, rel = V(p.x - c.x, p.y - c.y, p.z - c.z), L = rel.length() || .1; if (rel.dot(d) / L < .55) continue;
-        const J = q.body.mass * 30 * (1 - L / 10); q.body.applyImpulse(new V3(d.x * J, d.y * J + J * .15, d.z * J)); if (L < 5 && canFracture(q)) pendingFracture.add(q); }
+        const J = q.body.mass * 30 * (1 - L / 10); q.body.applyImpulse(tImp(d.x * J, d.y * J + J * .15, d.z * J)); if (L < 5 && canFracture(q)) pendingFracture.add(q); }
       for (let i = 0; i < 60; i++) { const s = rand(10, 28); spawnP(c.x, c.y, c.z, d.x * s + rand(-2, 2), d.y * s + rand(-2, 2), d.z * s + rand(-2, 2), rand(.3, .6), [1, rand(.6, .9), .3], rand(.3, .5), 0, 1); }
     } }); snd.whoosh(); } });
 def('buster', { label: 'Bunker Buster', cat: 'explosive', price: 260, emoji: '🛢️', style: 'beam', desc: 'Punches deep inside before it detonates',
@@ -204,7 +207,7 @@ def('buster', { label: 'Bunker Buster', cat: 'explosive', price: 260, emoji: '�
   fire({ o0, target, dir }) {
     const m = ARSENAL.buster.mesh(); m.position.copy(o0); m.quaternion.setFromUnitVectors(V(0, 0, -1), dir); scene.add(m);
     const dist = o0.distanceTo(target); let s = 0, deep = 0;
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       const step = 40 * dt; s += step; m.position.addScaledVector(dir, step);
       spawnP(m.position.x, m.position.y, m.position.z, rand(-.5, .5), rand(-.5, .5), rand(-.5, .5), .4, [.6, .6, .6], .3, 0, 1.5, .6);
       if (s > dist - 1) { deep += step; for (const o of nearObjs(m.position, 1.2, isBlock)) vaporize(o, MAT_DUST[o.mat] || [.6, .6, .6], 3); }
@@ -219,7 +222,7 @@ def('carpet', { label: 'Carpet Bomber', cat: 'explosive', price: 380, emoji: '�
     const dir = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize(), m = ARSENAL.carpet.mesh();
     const start = V(target.x - dir.x * 45, 24, target.z - dir.z * 45); m.position.copy(start); m.quaternion.setFromUnitVectors(V(0, 0, -1), dir); scene.add(m);
     const t0 = simTime, sp = 26; let dropped = 0;
-    AFX.push({ upd() {
+    afxPush({ upd() {
       const s = (simTime - t0) * sp; m.position.copy(start).addScaledVector(dir, s);
       const rel = s - 45; if (rel > -16 + dropped * 1.6 && dropped < 12) { dropped++; spawnProj('bomblet', m.position.clone().setY(22), V(dir.x * sp * .25, -2, dir.z * sp * .25), { bomb: true, power: .85, noCap: true }); }
       if (s > 95) { scene.remove(m); return false; }
@@ -248,7 +251,7 @@ def('lightning', { label: 'Lightning', cat: 'elemental', price: 160, emoji: '�
       const p = V(target.x + rand(-1.4, 1.4), target.y, target.z + rand(-1.4, 1.4));
       boltFX(V(p.x + rand(-4, 4), 45, p.z + rand(-4, 4)), p); flash.color.setHex(0xa8d8ff); flash.position.copy(p); flash.intensity = 120;
       explodeAt(p, .65, 'plasma'); igniteNear(p, 3, .9);
-      for (const o of nearObjs(p, 7)) if (o.mat === 'steel' || o.mat === 'gold') { o.body.applyImpulse(new V3(rand(-1, 1) * o.body.mass * 6, o.body.mass * 9, rand(-1, 1) * o.body.mass * 6)); beamFX(p, V(o.body.position.x, o.body.position.y, o.body.position.z), 0xbfe4ff, .05, .25); }
+      for (const o of nearObjs(p, 7)) if (o.mat === 'steel' || o.mat === 'gold') { o.body.applyImpulse(tImp(rand(-1, 1) * o.body.mass * 6, o.body.mass * 9, rand(-1, 1) * o.body.mass * 6)); beamFX(p, V(o.body.position.x, o.body.position.y, o.body.position.z), 0xbfe4ff, .05, .25); }
       snd.zap(); $('whiteout').style.transition = 'none'; $('whiteout').style.opacity = .35; requestAnimationFrame(() => { $('whiteout').style.transition = 'opacity .4s'; $('whiteout').style.opacity = 0; });
     });
   } });
@@ -264,7 +267,7 @@ def('acid', { label: 'Acid Rain', cat: 'elemental', price: 240, emoji: '🧪', s
   fire({ target }) {
     const cloud = new THREE.Mesh(new THREE.SphereGeometry(5, 18, 10), new THREE.MeshBasicMaterial({ color: 0x6fe04a, transparent: true, opacity: .35, depthWrite: false })); cloud.scale.y = .3; cloud.position.set(target.x, 15, target.z); scene.add(cloud);
     const t0 = simTime; let next = 0, ate = 0;
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       const k = simTime - t0; cloud.material.opacity = .35 * Math.min(1, k * 3, (4.2 - k) * 2);
       for (let i = 0; i < 6; i++) spawnP(target.x + rand(-4.5, 4.5), 14, target.z + rand(-4.5, 4.5), 0, -16, 0, 1, [.55, 1, .3], .12, -6, 0, .8);
       if (simTime > next) { next = simTime + .1;
@@ -277,9 +280,9 @@ def('acid', { label: 'Acid Rain', cat: 'elemental', price: 240, emoji: '🧪', s
 def('flame', { label: 'Flamethrower', cat: 'elemental', price: 130, emoji: '🔥', style: 'beam', desc: 'Two seconds of fire — wood, rubber and roofs go up',
   fire({ o0, target }) {
     const t0 = simTime, dir = V(target.x - o0.x, target.y - o0.y, target.z - o0.z).normalize();
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       for (let i = 0; i < 9; i++) { const s = rand(14, 22); spawnP(o0.x, o0.y, o0.z, dir.x * s + rand(-1.5, 1.5), dir.y * s + rand(-1, 2), dir.z * s + rand(-1.5, 1.5), rand(.5, .9), [1, rand(.3, .7), .05], rand(.3, .55), 2, 2.4, .9); }
-      if (Math.random() < .25) { for (const o of nearObjs(target, 2.8, isBlock)) { ignite(o, .5); o.body.applyImpulse(new V3(dir.x * o.body.mass * .4, 0, dir.z * o.body.mass * .4)); if (o.mat === 'ice') vaporize(o, [.8, .9, 1], 4); } snd.crackle(1); }
+      if (Math.random() < .25) { for (const o of nearObjs(target, 2.8, isBlock)) { ignite(o, .5); o.body.applyImpulse(tImp(dir.x * o.body.mass * .4, 0, dir.z * o.body.mass * .4)); if (o.mat === 'ice') vaporize(o, [.8, .9, 1], 4); } snd.crackle(1); }
       if (simTime - t0 > 2.2) return false;
     } });
     noise(2.2, 'bandpass', 500, .4, .5);
@@ -290,7 +293,7 @@ def('lava', { label: 'Lava Bomb', cat: 'elemental', price: 200, emoji: '🫠', d
     const c = o.body.position.clone(); removeObj(o); explodeAt(c, .5); const y = Math.max(.03, Math.min(c.y, 2) - .4);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(3.2, 40), new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: .9 })); pool.rotation.x = -Math.PI / 2; pool.position.set(c.x, y + .02, c.z); scene.add(pool);
     const t0 = simTime; let next = 0;
-    AFX.push({ upd() {
+    afxPush({ upd() {
       const k = simTime - t0; pool.material.color.setHSL(.04 + .02 * Math.sin(k * 6), 1, .5); pool.material.opacity = Math.min(.9, (6 - k) / 2); pool.scale.setScalar(Math.min(1, k * 4));
       if (Math.random() < .5) spawnP(c.x + rand(-2.8, 2.8), y + .1, c.z + rand(-2.8, 2.8), 0, rand(1, 3), 0, .7, [1, .5, .1], .25, -2, 1, .9);
       if (simTime > next) { next = simTime + .18;
@@ -304,11 +307,11 @@ def('wave', { label: 'Tidal Wave', cat: 'elemental', price: 320, emoji: '🌊', 
     const dir = camFlat(), side = V(-dir.z, 0, dir.x), wall = new THREE.Mesh(new THREE.BoxGeometry(34, 6, 2.2), new THREE.MeshStandardMaterial({ color: 0x2f8fd8, transparent: true, opacity: .6, roughness: .1, metalness: .1 }));
     const start = V(target.x - dir.x * 22, 3, target.z - dir.z * 22); wall.position.copy(start); wall.quaternion.setFromUnitVectors(V(0, 0, 1), dir); scene.add(wall);
     const t0 = simTime;
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       const s = (simTime - t0) * 16; wall.position.copy(start).addScaledVector(dir, s); const h = 6 * Math.min(1, (60 - s) / 15); wall.scale.y = Math.max(.05, h / 6); wall.position.y = 3 * wall.scale.y;
       const front = wall.position;
       for (const o of nearObjs(V(front.x, 3, front.z), 18)) { const p = o.body.position, rel = V(p.x - front.x, 0, p.z - front.z), a = rel.dot(dir), b = Math.abs(rel.dot(side));
-        if (a > -2.5 && a < 1.8 && b < 17 && p.y < h + 1) { const m = o.body.mass; o.body.applyImpulse(new V3(dir.x * m * dt * 70, m * dt * 14, dir.z * m * dt * 70)); } }
+        if (a > -2.5 && a < 1.8 && b < 17 && p.y < h + 1) { const m = o.body.mass; o.body.applyImpulse(tImp(dir.x * m * dt * 70, m * dt * 14, dir.z * m * dt * 70)); } }
       for (let i = 0; i < 10; i++) { const l = rand(-16, 16); spawnP(front.x + side.x * l, h * rand(.6, 1), front.z + side.z * l, dir.x * 8 + rand(-1, 1), rand(1, 4), dir.z * 8 + rand(-1, 1), .7, [.75, .9, 1], rand(.3, .6), -10, 1, .8); }
       if (s > 60) { scene.remove(wall); return false; }
     }, kill() { scene.remove(wall); } });
@@ -319,7 +322,7 @@ def('volcano', { label: 'Volcano', cat: 'elemental', price: 420, emoji: '🌋', 
     const c = V(target.x, 0, target.z), cone = new THREE.Mesh(new THREE.ConeGeometry(3.2, 3, 24, 1, true), stdMat(0x4a3428, { roughness: 1, side: THREE.DoubleSide }));
     cone.position.set(c.x, -1.5, c.z); scene.add(cone); explodeAt(V(c.x, .5, c.z), 1.3);
     const t0 = simTime; let next = 0;
-    AFX.push({ upd() {
+    afxPush({ upd() {
       const k = simTime - t0; cone.position.y = -1.5 + Math.min(1, k * 2) * 1.5 - Math.max(0, k - 4.5) * 2;
       for (let i = 0; i < 5; i++) spawnP(c.x + rand(-.6, .6), 3, c.z + rand(-.6, .6), rand(-1, 1), rand(4, 9), rand(-1, 1), rand(.6, 1.2), i % 2 ? [1, .5, .1] : [.3, .27, .26], rand(.4, .9), -3, 2, .9);
       if (k < 4 && simTime > next) { next = simTime + .16; const a = rand(0, 6.28), s = rand(2, 6);
@@ -334,8 +337,8 @@ def('lavablob', { label: 'Lava blob', cat: 'elemental', hidden: true, r: .3, mas
 def('gflip', { label: 'Gravity Flip', cat: 'exotic', price: 260, emoji: '🙃', style: 'strike', aoe: 8, desc: 'Turns gravity upside-down for 2.5 seconds',
   fire({ target }) {
     const c = V(target.x, target.y, target.z), t0 = simTime;
-    AFX.push({ upd(dt) {
-      for (const o of nearObjs(V(c.x, 6, c.z), 12)) if (Math.hypot(o.body.position.x - c.x, o.body.position.z - c.z) < 9) { const m = o.body.mass; o.body.applyImpulse(new V3(0, m * dt * -GRAV * 1.9, 0)); }
+    afxPush({ upd(dt) {
+      for (const o of nearObjs(V(c.x, 6, c.z), 12)) if (Math.hypot(o.body.position.x - c.x, o.body.position.z - c.z) < 9) { const m = o.body.mass; o.body.applyImpulse(tImp(0, m * dt * -GRAV * 1.9, 0)); }
       for (let i = 0; i < 6; i++) spawnP(c.x + rand(-8, 8), rand(0, 2), c.z + rand(-8, 8), 0, rand(5, 9), 0, 1.2, [.7, .5, 1], .2, 0, 0, .8);
       if (simTime - t0 > 2.5) return false;
     } });
@@ -353,10 +356,10 @@ def('magnet', { label: 'Magnet', cat: 'exotic', price: 200, emoji: '🧲', desc:
     for (const s of [-1, 1]) { const tip = new THREE.Mesh(new THREE.BoxGeometry(.22, .18, .22), stdMat(0xd0d4d8, { metalness: .6 })); tip.position.set(s * .3, .05, 0); g.add(tip); } return g; },
   fire(ctx) { lob('magnet', ctx, { onHit(o) {
     const t0 = simTime;
-    AFX.push({ upd(dt) {
+    afxPush({ upd(dt) {
       if (o.gone) return false; const c = o.body.position;
       for (const q of nearObjs(c, 11)) { if (q === o) continue; const p = q.body.position, d = V(c.x - p.x, c.y + 1 - p.y, c.z - p.z), L = d.length() || .1; const s = (q.mat === 'steel' || q.mat === 'gold' ? 34 : 7) / (1 + L * .25);
-        q.body.applyImpulse(new V3(d.x / L * q.body.mass * dt * s, d.y / L * q.body.mass * dt * s, d.z / L * q.body.mass * dt * s)); }
+        q.body.applyImpulse(tImp(d.x / L * q.body.mass * dt * s, d.y / L * q.body.mass * dt * s, d.z / L * q.body.mass * dt * s)); }
       if (Math.random() < .5) { const a = rand(0, 6.28); spawnP(c.x + Math.cos(a) * 3, c.y + rand(0, 2), c.z + Math.sin(a) * 3, -Math.cos(a) * 4, 0, -Math.sin(a) * 4, .7, [.6, .7, 1], .15, 0, 0); }
       if (simTime - t0 > 3.5) { removeObj(o); return false; }
     } }); snd.hole(); } }); snd.whoosh(); } });
@@ -364,7 +367,7 @@ def('laser', { label: 'Laser Satellite', cat: 'exotic', price: 450, emoji: '🛰
   fire({ target }) {
     const t0 = simTime, beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 80, 10, 1, true), glowMat(0xff3050, .8)), core = new THREE.Mesh(new THREE.CylinderGeometry(.12, .12, 80, 6, 1, true), glowMat(0xffffff)); beam.add(core); scene.add(beam);
     let ate = 0;
-    AFX.push({ upd() {
+    afxPush({ upd() {
       const k = simTime - t0, a = k * 2.6, x = target.x + Math.cos(a) * 2.6 * Math.min(1, k), z = target.z + Math.sin(a) * 2.6 * Math.min(1, k);
       beam.position.set(x, 40, z); beam.material.opacity = .8 * Math.min(1, k * 4, (2.8 - k) * 3);
       flash.color.setHex(0xff4060); flash.position.set(x, 1, z); flash.intensity = 40;
@@ -415,7 +418,7 @@ function makeStick(o, block) {
   const mesh = makeSpecialMesh(o.kind), t0 = simTime, delay = o.stick, c4 = !!o.c4; removeObj(o); scene.add(mesh);
   const s = { c4, pos() { const b = block.body, q = new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w); return local.clone().applyQuaternion(q).add(V(b.position.x, b.position.y, b.position.z)); }, kill() { scene.remove(mesh); } };
   stuck.push(s);
-  AFX.push({ upd() {
+  afxPush({ upd() {
     if (!stuck.includes(s)) return false;
     mesh.position.copy(block.gone ? mesh.position : s.pos());
     if (Math.sin(simTime * 18) > .6) spawnP(mesh.position.x, mesh.position.y + .15, mesh.position.z, 0, .5, 0, .15, [1, .2, .2], .14, 0, 0);

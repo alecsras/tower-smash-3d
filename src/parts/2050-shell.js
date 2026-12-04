@@ -120,6 +120,10 @@ function openSettings() {
     r.querySelector('input').oninput = e => { SAVE.volume = e.target.value / 100; muted = SAVE.volume === 0; applyVolume(); }; r.querySelector('input').onchange = () => { persist(); snd.ding(); }; B.appendChild(r); }
   tog('hapChk', 'Vibration', 'Buzz on big hits and explosions (Android only)', SAVE.haptics, v => { SAVE.haptics = v; persist(); if (v) haptic(40); });
   tog('calmChk', 'Reduce motion', 'No screen shake, flashes or bouncy animations', !!SAVE.calm, v => { SAVE.calm = v; persist(); document.body.classList.toggle('calm', v); });
+  lab('Destruction');
+  { const S = dxSave(), p = DX_PRESET[S.preset], r = document.createElement('div'); r.className = 'setrow';
+    r.appendChild(mkBtn('SlidersHorizontal', `Destruction dials: ${p ? p[1] : 'Custom'}`, () => { $('settings').classList.remove('open'); openDx(); }, { cls: 'btn secondary' })); B.appendChild(r);
+    B.insertAdjacentHTML('beforeend', '<div class="sub" style="margin:0 2px">Make explosions bigger, shots faster and blocks easier to shatter. Applies in free play; levels, dailies and duels always use standard rules. Press and hold any weapon to tune it on its own.</div>'); }
   lab('Art style');
   { const s = document.createElement('div'); s.className = 'segtabs';
     for (const [k, t] of [['classic', 'Classic'], ['doodle', 'Doodle']]) { const b = document.createElement('button'); b.textContent = t; b.className = (SAVE.art || 'classic') === k ? 'on' : '';
@@ -329,6 +333,9 @@ $('homeSettings').innerHTML = ico('Settings'); $('homeSettings').onclick = openS
 $('homeCoins').onclick = openShop;
 $('mBuild').innerHTML = ico('Hammer') + '<span>Build</span>'; $('mThrow').innerHTML = ico('Bomb') + '<span>Smash</span>';
 $('camBtn').innerHTML = ico('Camera');
+$('dxBtn').onclick = () => { openDx(); if (!SAVE.tips.dxSeen) { SAVE.tips.dxSeen = 1; persist(); } };
+$('dxX').onclick = () => $('dxSheet').classList.remove('open');
+$('dxSheet').addEventListener('click', e => { if (e.target.id === 'dxSheet') $('dxSheet').classList.remove('open'); });
 $('camFit').innerHTML = ico('Focus') + 'Frame the build'; $('camFollow').innerHTML = ico('Video') + 'Follow shots'; $('camFree').innerHTML = ico('Move') + 'Free camera';
 $('camBtn').onclick = () => { const o = !$('camBox').classList.contains('open'); $('camBox').classList.toggle('open', o); $('camBtn').setAttribute('aria-expanded', o); };
 $('titlePlay').onclick = () => { initAudio(); if (!SAVE.onboarded) startIntro(); else { showScreen('home'); maybeNews(); } };

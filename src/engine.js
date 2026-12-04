@@ -31,6 +31,7 @@ export function createEngine(RAPIER) {
   // when an earthquake starts. Nothing ever leaves the simulation and nothing is forced to sleep.
   const STILL_V2 = .08 * .08, STILL_W2 = .2 * .2, STILL_T = .8, HIT_V = .6, MOVED_V2 = .3 * .3, CHECK = 20;
   // in a big collapse (600+ moving), rubble that has nearly stopped settles sooner: the pile gets cheaper as it lands
+  const VMAX2 = 220 * 220, CCD_V2 = 60 * 60;   // speed cap and the speed above which a body gets continuous collision
   const BUSY = 600, BUSY_V2 = .14 * .14, BUSY_W2 = .35 * .35, BUSY_T = .45;
   let sV2 = STILL_V2, sW2 = STILL_W2, sT = STILL_T;
   const still = new Map(), frozen = new Set(), dependents = new Map();   // dependents: id -> frozen ids resting on it
@@ -149,8 +150,14 @@ export function createEngine(RAPIER) {
     active = 0;
     world.forEachActiveRigidBody(rb => {
       const id = byRb.get(rb.handle); if (id === undefined) return;
-      const v = rb.linvel(), c = vel.get(id); c[0] = v.x; c[1] = v.y; c[2] = v.z; active++;
-      const v2 = v.x * v.x + v.y * v.y + v.z * v.z;
+      let v = rb.linvel(); const c = vel.get(id);
+      let v2 = v.x * v.x + v.y * v.y + v.z * v.z;
+      // safety for the destruction dials: a broken body is dropped below the world (the game removes it), anything
+      // faster than the cap is slowed to it, and anything fast enough to tunnel gets continuous collision
+      if (!(v2 < 1e12)) { rb.setLinvel({ x: 0, y: 0, z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); rb.setTranslation({ x: 0, y: -500, z: 0 }, true); v = rb.linvel(); v2 = 0; }
+      else if (v2 > VMAX2) { const k = Math.sqrt(VMAX2 / v2); rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); v = rb.linvel(); v2 = VMAX2; }
+      if (v2 > CCD_V2 && !rb.isCcdEnabled()) rb.enableCcd(true);
+      c[0] = v.x; c[1] = v.y; c[2] = v.z; active++;
       if (v2 > MOVED_V2 && dependents.has(id)) unfreeze(id);   // it moved: free whatever froze on top of it
       if (!still.has(id)) return;
       const w = rb.angvel();

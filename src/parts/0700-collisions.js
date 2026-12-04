@@ -62,13 +62,14 @@ function handleHit(o, other, impact) {
   if (o.gone) return;
   const om = other ? other.mass : o.body.mass * 2;
   const eff = impact * clamp(Math.sqrt(om / o.body.mass), .5, 3);
-  if (o.type === 'proj') arsenalHit(o, other);
+  if (o.type === 'proj') { if (o.tune) withTune(o.tune, () => arsenalHit(o, other)); else arsenalHit(o, other); }
+  const sh = dx(null).shatter;
   if ((o.bomb || o.hole) && !o.fuse && !o.timer && o.launched) o.fuse = simTime + (o.rocket || o.meteor ? .01 : o.hole ? .05 : .18);
   if (other && other.userData && other.userData.spike && canFracture(o)) pendingFracture.add(o);
-  if ((o.breakable && eff > (BRITTLE[o.mat] || 7)) || (o.tnt && eff > 6)) pendingBreak.add(o);
+  if ((o.breakable && eff > (BRITTLE[o.mat] || 7) / sh) || (o.tnt && eff > 6)) pendingBreak.add(o);
   if (o.type === 'blorb' && eff > 4.5) o.hitHard = true;
   if (o.bonds) bondHitCheck(o, eff);
-  if (canFracture(o) && eff > (o.charred ? 5 : FRACT[o.mat])) pendingFracture.add(o);
+  if (canFracture(o) && eff > (o.charred ? 5 : FRACT[o.mat]) / sh && chunkCount < DX_CHUNK_MAX) pendingFracture.add(o);
   if (o.type === 'proj' && impact > 9 && performance.now() - lastBuzz > 120) { lastBuzz = performance.now(); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} }
   // F5 impact feel: dust where heavy blocks hit the ground; a camera kick for big direct hits
   if (!other && o.type === 'block' && impact > 5 && dustBudget > 0) dustPuff(o, impact);
@@ -106,7 +107,8 @@ function shatter(o) {
 const flashMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false }));
 flashMesh.visible = false; scene.add(flashMesh);
 let flashT = 0;
-function explode(o, power = 1) {
+function explode(o, power = 1) { if (o.tune && o.tune !== TUNE) return withTune(o.tune, () => explode0(o, power)); return explode0(o, power); }
+function explode0(o, power = 1) {
   if (o.gone) return;
   if (o.onBoom) { o.onBoom(o); return; }
   const c = o.body.position.clone(); removeObj(o);
@@ -117,22 +119,27 @@ function explode(o, power = 1) {
 function explodeAt(c, power = 1, style) {
   // bigger, more physical blast: reach grows with power, the push falls off smoothly with distance (much harder near
   // the centre), close blocks shatter, and the outer edge rattles and wakes things rather than hurling them
-  const R = 6.5 * power, K = 30 * power;
+  // Destruction dials (×1 = the original numbers): power → push, radius → reach, lift → upward throw,
+  // shatter → how much of the blast shatters, chain → how far TNT sets off TNT
+  const t = curTune(), R = Math.min(DX_RADIUS_MAX, 6.5 * power * t.radius), K = 30 * power * t.power, UP = .45 * t.lift;
+  const FZ = .45 * Math.min(1.6, Math.pow(t.shatter, .3)), FC = Math.min(1, .85 * Math.sqrt(t.shatter)), CR = Math.min(R * 1.6, R * .7 * t.chain), CD = 1 / Math.sqrt(t.chain);
+  const chunksOk = chunkCount < DX_CHUNK_MAX;
   bondBlast(c, R);
   for (const q of objs) {
     if (q.gone) continue;
     const qp = q.body.position, dist = Math.hypot(qp.x - c.x, qp.y - c.y, qp.z - c.z) || .01;
-    if (dist > R) continue;
+    if (dist > R) { if (q.tnt && dist < CR && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) * CD }); } continue; }
     activate(q); const f = 1 - dist / R, imp = K * Math.pow(f, 1.4) * Math.sqrt(q.body.mass);
-    q.body.applyImpulse(new V3((qp.x - c.x) / dist * imp, ((qp.y - c.y) / dist + .45) * imp, (qp.z - c.z) / dist * imp));
+    q.body.applyImpulse(new V3((qp.x - c.x) / dist * imp, ((qp.y - c.y) / dist + UP) * imp, (qp.z - c.z) / dist * imp));
     const w = q.body.angularVelocity, sp = 7 * f; q.body.setAngularVelocity(w.x + rand(-sp, sp), w.y + rand(-sp, sp), w.z + rand(-sp, sp));
     if (q.breakable && dist < R * .6) pendingBreak.add(q);
-    if (q.tnt && dist < R * .7 && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) }); }
-    if (dist < R * .45 && canFracture(q) && Math.random() < .85) pendingFracture.add(q);
+    if (q.tnt && dist < CR && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) * CD }); }
+    if (dist < R * FZ && canFracture(q) && Math.random() < FC && chunksOk) pendingFracture.add(q);
     if (dist < R * .7) ignite(q, power > 2 ? .9 : .35);
     if (q.type === 'blorb' && dist < R * .8) q.hitHard = true;
   }
-  recFx(c, power); explosionFX(c, power, style); followBoom(c);
+  const ep = power * t.power, vp = t.power === 1 ? power : Math.min(Math.max(power, 3), ep);   // visuals grow with the dials, flattening past 3
+  recFx(c, vp); explosionFX(c, vp, style); followBoom(c); if (t.power !== 1 || t.slowmo !== 'off') dxBlastFeel(ep);
 }
 const BOOM_STYLE = {
   fire: { flash: 0xffaa44, ball: () => [1, rand(.45, .85), rand(.05, .25)], ring: 0xfff1c8 },
@@ -181,7 +188,7 @@ function fireball(c, power, S, style) {
   f.live = true; const t0 = simTime, sp = Math.sqrt(power), R = 6.5 * power;
   for (const m of [f.core, f.shell, f.wave]) { m.position.copy(c); m.visible = true; }
   f.shell.material.color.setHex(style === 'plasma' ? 0x5aa8ff : style === 'toxic' ? 0x6fe04a : style === 'spark' ? 0xff7ad0 : 0xff6a10);
-  AFX.push({ upd() {
+  afxPush({ upd() {
     const k = (simTime - t0) / .55;   // 0..1 over ~0.55 s of game time
     if (k >= 1) { this.kill(); return false; }
     const e = 1 - Math.pow(1 - k, 3);

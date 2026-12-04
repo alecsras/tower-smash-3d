@@ -15,7 +15,7 @@ function fracture(o) {
   if (!canFracture(o) || objs.length > 15000) return;
   // split into fewer, bigger chunks when thousands of bodies are already moving (same look, far less physics)
   const vol = specVolume(o.spec), busy = P.activeCount, depth = busy > 5000 ? 1 : busy > 2500 ? (vol > 1.5 ? 2 : 1) : (vol > 1.5 ? 3 : 2);
-  const parts = splitBox(o.spec.d.slice(), [0, 0, 0], 0, depth);
+  const parts = splitBox(o.spec.d.slice(), [0, 0, 0], 0, depth + (dx(null).shatter >= 2 && busy < 2500 ? 1 : 0));
   const p = o.body.position.clone(), q = o.body.quaternion.clone(), v = o.body.velocity.clone(), { tint, charred, mat } = o;
   removeObj(o);
   for (const [sz, off] of parts) {
@@ -24,7 +24,7 @@ function fracture(o) {
     body.velocity.set(v.x + wo.x / ol * kick, v.y + wo.y / ol * kick + .5, v.z + wo.z / ol * kick);
     body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
     const spec = Bx(mat, s[0], s[1], s[2]); spec.chunk = Math.floor(Math.random() * 4);   // drawn as jagged rubble
-    addObj({ body, spec, sc: spec.d, type: 'block', mat, chunk: true, tint, charred, cdirty: !!tint });
+    addObj({ body, spec, sc: spec.d, type: 'block', mat, chunk: true, tint, charred, cdirty: !!tint }); chunkCount++;
   }
   const c = MAT_DUST[mat] || [.6, .6, .6];
   for (let i = 0; i < 10; i++) spawnP(p.x, p.y, p.z, rand(-2.5, 2.5), rand(0, 3), rand(-2.5, 2.5), rand(.5, 1.1), c, rand(.2, .45), -3, 1.5, .8);

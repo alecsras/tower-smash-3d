@@ -78,7 +78,7 @@ function iconFor(key, forMode) {
   return c;
 }
 function buildUI() {
-  document.body.classList.toggle('inlevel', !!chal);
+  document.body.classList.toggle('inlevel', !!chal); updateDxBtn();
   const tray = $('tray'), keepScroll = tray.dataset.mode === mode ? tray.scrollLeft : 0; tray.innerHTML = ''; tray.dataset.mode = mode;
   const list = mode === 'build' ? BLOCKS : PROJ, cur = mode === 'build' ? curBlock : curProj;
   const inCat = k => wcat === 'all' || (wcat === 'classic' ? !PROJ[k].special : wcat === 'power' ? PROJ[k].special && !PROJ[k].cat : PROJ[k].cat === wcat);
@@ -93,6 +93,12 @@ function buildUI() {
     const locked = mode === 'throw' && isLocked(key), pooled = mode === 'throw' && chal && chal.pool;
     const b = document.createElement('button'); b.className = 'item' + (key === cur ? ' on' : '') + ((am && !amN) || (pooled && !chal.pool.n) ? ' empty' : '') + (mode === 'throw' && PROJ[key].special ? ' sp' : '') + (locked ? ' locked' : '');
     b.appendChild(iconFor(key)); const l = document.createElement('span'); l.textContent = locked ? `🔒 ${PRICES[key]}` : list[key].label + (am ? ` ×${amN}` : ''); b.appendChild(l);
+    if (mode === 'throw' && dialsActive() && dxWeaponTuned(key)) b.classList.add('tuned');
+    if (mode === 'throw' && !locked) { let hold = 0, held = false;
+      b.addEventListener('pointerdown', () => { held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; haptic(15); openWeaponTune(key); }, 420); });
+      for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(hold));
+      b.addEventListener('click', e => { if (held) { e.stopImmediatePropagation(); e.preventDefault(); held = false; } }, true);
+      b.addEventListener('contextmenu', e => e.preventDefault()); }
     b.onclick = () => {
       if (locked) { openShop(); return; }
       if (am && !amN) { toast(`No ${list[key].label.toLowerCase()} left — pick another`, 'warn'); return; }

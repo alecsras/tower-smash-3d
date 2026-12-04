@@ -165,8 +165,9 @@ export function createEngine(RAPIER) {
       unfreeze(id);   // whatever rested on it must be free to fall
       world.removeRigidBody(rb); bodies.delete(id); vel.delete(id); still.delete(id); pinned.delete(id);
     },
-    wake(id) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.wakeUp(); } },
-    sleep(id) { solo(id); const rb = bodies.get(id); if (rb) rb.sleep(); },
+    wake(id) { const gid = memberOf.get(id); if (gid !== undefined) { const g = groups.get(gid); if (g) g.rb.wakeUp(); return; }   // waking a block of a falling section wakes the section
+      const rb = bodies.get(id); if (rb) { unfreeze(id); rb.wakeUp(); } },
+    sleep(id) { if (memberOf.has(id)) return; const rb = bodies.get(id); if (rb) rb.sleep(); },
     lv(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setLinvel({ x, y, z }, true); } },
     av(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setAngvel({ x, y, z }, true); } },
     imp(id, x, y, z) { solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulse({ x, y, z }, true); } },

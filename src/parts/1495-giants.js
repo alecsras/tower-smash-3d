@@ -10,7 +10,7 @@ function giantsReset() { if (GIANT.on) P.setBudget(1e9); GIANT.on = false; GIANT
 function gBuild() {
   GIANT.dirty = false; giantsReset();
   const bl = objs.filter(o => o.type === 'block' && !o.gone && !o.chunk && o.mat !== 'domino');
-  for (const o of objs) { o.gsup = o.gdep = o.gnb = undefined; o.glive = o.gfall = o.gq = false; }
+  for (const o of objs) { o.gsup = o.gdep = o.gnb = undefined; o.glive = o.gfall = o.gq = false; if (o.ghid) gShow(o); }
   if (bl.length < GIANT_MIN || bonds.size || SAVE.giants === false) { P.setBudget(1e9); return; }
   GIANT.on = true; P.setBudget(GIANT.bodyBudget);
   // spatial hash (1 m cells) of every block's bounds
@@ -43,7 +43,11 @@ function gBuild() {
     if (o.gground) o.gface |= 1;
     o.gexp = o.gface !== 63;   // exposed = at least one face open to the air
   }
+  // blocks boxed in on all six sides aren't drawn (or shadowed) until a neighbour leaves
+  for (const o of bl) if (!o.gexp && o.batch && !o.mesh) { o.batch.remove(o); o.ghid = true; GIANT.stats.hidden = (GIANT.stats.hidden || 0) + 1; }
 }
+function gShow(o) { if (!o.ghid) return; o.ghid = false; if (!o.gone) batchFor(o.spec).add(o); }
+function gExpose(n) { n.gexp = true; if (n.ghid) gShow(n); }
 // is o still held up? ground, a frozen supporter, or a supporter that came loose but hasn't moved
 const gMoving = s => s.gq || s.gfall || s.gone || (s.glive && s.body.position.distanceTo(s.gpos) > G_MOVED);
 function gSupported(o) {
@@ -55,7 +59,7 @@ function gSupported(o) {
 function gDetach(s) {
   if (!s.gdep) return;
   const deps = s.gdep; s.gdep = [];
-  for (const n of s.gnb) n.gexp = true;
+  for (const n of s.gnb) gExpose(n);
   for (const d of deps) { const i = d.gsup.indexOf(s); if (i >= 0) d.gsup.splice(i, 1); if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
   for (const u of s.gsup) { const i = u.gdep.indexOf(s); if (i >= 0) u.gdep.splice(i, 1); }
 }
@@ -82,19 +86,19 @@ function gDropCut() {
 }
 function gWakeNow(o, imp) {
   o.gq = false; if (o.gone) return;
-  o.glive = true;
+  o.glive = true; if (o.ghid) gShow(o);
   if (o.dormant) { unDormant(o); o.body.attach(false, false); } else if (o.body.pinned) P.unpin(o.body); else o.body.wakeUp();
   o.gpos = o.body.position.clone(); GIANT.stats.woken++;
   if (imp) { o.body.applyImpulse(imp.v); if (imp.w) o.body.setAngularVelocity(imp.w[0], imp.w[1], imp.w[2]); }
   if (o.gfall) gDetach(o); else GIANT.watch.add(o);
-  for (const n of o.gnb || []) n.gexp = true;
+  for (const n of o.gnb || []) gExpose(n);
 }
 // the engine freed a pinned block (hit hard, pushed, shaken loose)
 function gOnUnpin(pb) {
   const o = pb.userData; if (!o || o.gone || o.glive || !o.gsup) return;
-  o.glive = true; o.gpos = pb.position.clone(); GIANT.stats.hits = (GIANT.stats.hits || 0) + 1;
+  o.glive = true; if (o.ghid) gShow(o); o.gpos = pb.position.clone(); GIANT.stats.hits = (GIANT.stats.hits || 0) + 1;
   GIANT.watch.add(o);
-  for (const n of o.gnb) n.gexp = true;
+  for (const n of o.gnb) gExpose(n);
 }
 P.onUnpin = gOnUnpin;
 // every frame: rebuild the graph after a new build, wake queued blocks within budget, watch loose blocks
@@ -136,6 +140,7 @@ const gOverBudget = () => GIANT.on && P.activeCount > GIANT.bodyBudget;
 const RUBBLE = new Map(), rkey = (x, z) => (Math.floor(x) + 2048) * 4096 + Math.floor(z) + 2048;
 const rubbleAt = (x, z) => RUBBLE.get(rkey(x, z)) || 0;
 function gFly(o, vx, vy, vz, w) {
+  if (o.ghid) gShow(o);
   if (o.dormant) unDormant(o); else if (o.body.inWorld) o.body.detach();
   o.gq = false; o.glive = true; gDetach(o); o.gsup = o.gdep = o.gnb = undefined;
   const sp = Math.hypot(vx, vy, vz), k = sp > 60 ? 60 / sp : 1;   // the same speed cap as real bodies (well, close)

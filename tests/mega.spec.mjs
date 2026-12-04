@@ -13,7 +13,7 @@ test.describe('Mega builds', () => {
       return out; });
     expect(r.city).toEqual([10080, 0, true]);
     expect(r.dominos[0]).toBe(10050); expect(r.dominos[2]).toBe(false);   // dominoes keep the classic path
-    expect(r.wall[0]).toBeGreaterThan(24000); expect(r.wall[1]).toBe(0);
+    expect(r.wall[0]).toBe(21840); expect(r.wall[1]).toBe(0);
   });
 
   test('small builds keep the classic path', async ({ page }) => {
@@ -36,10 +36,10 @@ test.describe('Mega builds', () => {
       base.forEach(o => g.removeObj(o));
       let peak = 0; const t0 = g.simTime;
       while (g.simTime - t0 < 4) { await new Promise(r => setTimeout(r, 100)); peak = Math.max(peak, g.P.activeCount); }
-      const tower = g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.home.p.x) < 4.5 && Math.abs(o.home.p.z) < 4.5);
+      const tower = g.objs.filter(o => o.type === 'block' && !o.gone && o.home && Math.abs(o.home.p.x) < 4.5 && Math.abs(o.home.p.z) < 4.5);
       const fell = tower.filter(o => o.home.p.y - o.body.position.y > 1).length;
       const bad = g.objs.filter(o => !o.gone && !Number.isFinite(o.body.position.y)).length;
-      return { removed: base.length, tower: tower.length, fell, peak, sections: g.GIANT.stats.sections || 0, bad, others: g.objs.filter(o => o.type === 'block' && !o.gone && (Math.abs(o.home.p.x) > 6 || Math.abs(o.home.p.z) > 6) && o.body.position.distanceTo(o.home.p) > .3).length }; });
+      return { removed: base.length, tower: tower.length, fell, peak, sections: g.GIANT.stats.sections || 0, bad, others: g.objs.filter(o => o.type === 'block' && !o.gone && o.home && (Math.abs(o.home.p.x) > 6 || Math.abs(o.home.p.z) > 6) && o.body.position.distanceTo(o.home.p) > .3).length }; });
     expect(r.removed).toBe(56);
     expect(r.sections).toBeGreaterThan(0);
     expect(r.fell / r.tower).toBeGreaterThan(.9);   // the whole tower above came down

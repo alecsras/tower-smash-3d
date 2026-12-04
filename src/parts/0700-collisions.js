@@ -3,16 +3,26 @@ let lastSnd = 0;
 const UPV = new V3(0, 1, 0);
 function tiltOf(b) { return Math.acos(clamp(b.quaternion.vmult(UPV).y, -1, 1)); }
 // Help domino chains along: when a leaning domino touches the next one, pass its tipping motion on.
+// Only tipping (awake) dominoes are checked, and their neighbours come from a 1 m grid, so 10,000-domino fields stay
+// cheap (this used to scan every object for every tipping domino).
 function dominoAssist() {
-  const ds = objs.filter(o => !o.gone && o.mat === 'domino');
-  if (ds.length < 2) return;
-  for (const h of ds) {
-    if (h.body.isSleeping()) continue;
-    const th = tiltOf(h.body); if (th < .15 || th > 1.3) continue;
+  const tipping = [];
+  for (const pb of P.awake()) { const h = pb.userData; if (!h || h.gone || h.mat !== 'domino') continue;
+    const th = tiltOf(pb), still = pb.velocity.x * pb.velocity.x + pb.velocity.y * pb.velocity.y + pb.velocity.z * pb.velocity.z < .01 && pb.angularVelocity.length() < .15;
+    // a fallen domino that has stopped (flat, or leaning on the next one) is done: it pins in place and costs nothing
+    // until something hits it hard
+    h.flat = th > .5 && still ? (h.flat || 0) + 1 : 0;
+    if (h.flat > 20) { P.pin(pb); continue; }
+    if (th >= .15 && th <= 1.3 && !still) tipping.push(h); }
+  if (!tipping.length) return;
+  const grid = new Map(), gk = (x, z) => (Math.floor(x) + 4096) * 8192 + Math.floor(z) + 4096;
+  for (const o of objs) { if (o.gone || o.type !== 'block' || o.tipped) continue; const p = o.body.position, k = gk(p.x, p.z); let c = grid.get(k); if (!c) grid.set(k, c = []); c.push(o); }
+  for (const h of tipping) {
     const up = h.body.quaternion.vmult(UPV), l = Math.hypot(up.x, up.z) || 1, dx = up.x / l, dz = up.z / l;
-    const a = h.body.getAABB(), hp = h.body.position;
-    const near = objs.filter(o => !o.gone && o.type === 'block' && o.mat !== 'domino' && !o.tipped && o.body.position.distanceTo(hp) < 3);
-    for (const t of ds.concat(near)) {
+    const a = h.body.getAABB(), hp = h.body.position, cand = [];
+    for (let x = Math.floor(hp.x) - 3; x <= Math.floor(hp.x) + 3; x++) for (let z = Math.floor(hp.z) - 3; z <= Math.floor(hp.z) + 3; z++) { const c = grid.get(gk(x, z)); if (c) for (const o of c) cand.push(o); }
+    for (const t of cand) {
+      if (t.mat !== 'domino' && t.body.position.distanceTo(hp) >= 3) continue;
       if (t === h || t.tipped) continue;
       const tp = t.body.position;
       if ((tp.x - hp.x) * dx + (tp.z - hp.z) * dz <= 0) continue;

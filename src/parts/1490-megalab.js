@@ -84,13 +84,13 @@ async function megaRun(sceneId, eventId = 'nuke', { secs = 15, maxWall = 150000,
   const b = megaBuild(sceneId);
   const wait = ms => new Promise(r => setTimeout(r, ms));
   await wait(settle * 1000);
-  renderFrame(); const info0 = { ...renderer.info.render }; PROF.noRender = noRender;
+  renderFrame(); const info0 = { ...renderer.info.render }; PROF.noRender = noRender; const profWas = PROF.on; PROF.on = true; profReset();
   MLAB.rec = { frames: [], phys: [], peak: 0, timeline: [], lastSample: -1, sim0: simTime, lastSteps: P.stat.steps, lastMs: P.stat.ms };
   const w0 = performance.now(), s0 = simTime;
   (MEGA_EVENTS[eventId] || MEGA_EVENTS.idle).fire(sceneId);
   const dur = eventId === 'idle' ? 10 : secs;
   while (simTime - s0 < dur && performance.now() - w0 < maxWall) await wait(100);
-  const r = MLAB.rec; MLAB.rec = null; PROF.noRender = false;
+  const r = MLAB.rec; MLAB.rec = null; PROF.noRender = false; const prof = profReport(); PROF.on = profWas;
   const wall = (performance.now() - w0) / 1000, sim = simTime - s0, f = r.frames;
   const mem = performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null;
   return {
@@ -101,7 +101,7 @@ async function megaRun(sceneId, eventId = 'nuke', { secs = 15, maxWall = 150000,
     realtime: r1(sim / Math.max(.001, wall)),   // 1 = simulation kept up with the clock
     sim: r1(sim), wall: r1(wall),
     draw: { calls: info0.calls, tris: info0.triangles }, memMB: mem,
-    look: megaLook(), giant: { on: GIANT.on, ...GIANT.stats }
+    prof, look: megaLook(), giant: { on: GIANT.on, ...GIANT.stats }
   };
 }
 const megaCode = res => btoa(unescape(encodeURIComponent(JSON.stringify(res))));

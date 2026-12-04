@@ -134,7 +134,7 @@ const CHUNK_GEOS = [0, 1, 2, 3].map(seed => {
 const batches = new Map(), batchMeshes = [];
 const _m4 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 class Batch {
-  constructor(geo, mat, cast) { this.geo = geo; this.mat = mat; this.cast = cast; this.items = []; this.cap = 0; this.mesh = null; this.grow(64); }
+  constructor(geo, mat, cast) { this.geo = geo; this.mat = mat; this.cast = cast; this.items = []; this.cap = 0; this.mesh = null; this.swapIdx = []; this.grow(64); }
   grow(cap) {
     const m = new THREE.InstancedMesh(this.geo, this.mat, cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); m.castShadow = this.cast; m.receiveShadow = true; m.frustumCulled = false; m.userData.batch = this;
@@ -144,21 +144,41 @@ class Batch {
     } else batchMeshes.push(m);
     m.count = this.items.length; this.mesh = m; this.cap = cap; scene.add(m);
   }
-  add(o) { if (this.items.length >= this.cap) this.grow(this.cap * 2); o.batch = this; o.bi = this.items.length; this.items.push(o); this.mesh.count = this.items.length; o.mdirty = true; o.cdirty = true; }
+  add(o) { if (this.items.length >= this.cap) this.grow(this.cap * 2); o.batch = this; o.bi = this.items.length; this.items.push(o); this.mesh.count = this.items.length; o.mdirty = true; o.cdirty = true; if (this.hot === undefined || this.hot > o.bi) this.hot = o.bi + 1; if (this.hot > this.items.length) this.hot = this.items.length; }
   remove(o) {
     const i = o.bi, last = this.items.pop();
     if (last !== o) { this.items[i] = last; last.bi = i; last.mdirty = true; last.cdirty = true; }
+    if (this.hot > this.items.length) this.hot = this.items.length;
     this.mesh.count = this.items.length; o.batch = null;
   }
+  // Big batches upload only what moved. A block that starts moving is swapped into the "hot zone" at the end of the
+  // batch, so each frame's upload is one range (the hot zone) plus the few blocks swapped out of it; the whole buffer
+  // goes up only when that would be smaller anyway.
   sync() {
-    let any = false;
-    let anyC = false; const ic = this.mesh.instanceColor;
-    for (const o of this.items) {
-      if (o.mdirty) { writeMatrix(o); any = true; }
+    let any = false, anyC = false, swaps = 0, lo = Infinity; const ic = this.mesh.instanceColor, items = this.items, big = items.length > 2000;
+    if (this.hot === undefined) this.hot = items.length;
+    for (let i = 0; i < items.length; i++) {
+      const o = items[i];
+      if (o.mdirty) {
+        if (big && i < this.hot && !o.pop) {   // promote into the hot zone
+          const j = --this.hot, other = items[j];
+          if (other !== o) { items[j] = o; o.bi = j; items[i] = other; other.bi = i; writeMatrix(other); const t = other.tint || WHITE3; ic.setXYZ(i, t[0], t[1], t[2]); other.cdirty = false; o.cdirty = true; swaps++; if (i < lo) lo = i; this.swapIdx.push(i); }
+        }
+        writeMatrix(o); any = true;
+      }
       if (o.cdirty) { const t = o.tint || WHITE3; ic.setXYZ(o.bi, t[0], t[1], t[2]); o.cdirty = false; anyC = true; }
     }
-    if (any) this.mesh.instanceMatrix.needsUpdate = true;
-    if (anyC) ic.needsUpdate = true;
+    const im = this.mesh.instanceMatrix;
+    if (any || swaps) {
+      im.clearUpdateRanges(); ic.clearUpdateRanges();
+      const hotN = items.length - this.hot;
+      if (big && swaps < 512 && hotN < items.length * .6) {
+        im.addUpdateRange(this.hot * 16, hotN * 16); ic.addUpdateRange(this.hot * 3, hotN * 3);
+        for (const i of this.swapIdx) { im.addUpdateRange(i * 16, 16); ic.addUpdateRange(i * 3, 3); }
+      }
+      im.needsUpdate = true; if (anyC || swaps) ic.needsUpdate = true;
+    } else if (anyC) { ic.clearUpdateRanges(); ic.needsUpdate = true; }
+    this.swapIdx.length = 0;
     return any;
   }
 }

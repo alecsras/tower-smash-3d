@@ -93,4 +93,22 @@ test.describe('Mega builds', () => {
     await expect(page.locator('#mgrid .card', { hasText: 'Monolith' })).toContainText('50,653 blocks');
     void cards;
   });
+
+  test('Ludicrous dials on Mega City: nothing broken, sunk or past the speed cap; the collapse replays', async ({ page, }) => {
+    test.setTimeout(400_000);
+    const errors = []; page.on('pageerror', e => errors.push(e.message));
+    const r = await page.evaluate(async () => { const g = window.__game, S = g.dxSave(); S.global = { ...g.DX_PRESETS.find(p => p[0] === 'ludicrous')[3] }; S.preset = 'ludicrous'; g.dxChanged();
+      const run = await g.megaRun('city', 'nuke', { noRender: true, secs: 8 });
+      const bl = g.objs.filter(o => !o.gone && o.body && o.type === 'block');
+      const out = { peak: run.live.peak, bad: bl.filter(o => !Number.isFinite(o.body.position.x + o.body.position.y + o.body.position.z)).length,
+        sunk: bl.filter(o => !o.fly && o.body.getAABB().lowerBound.y < -.25 && o.body.position.y > -5).length,
+        fast: bl.filter(o => o.body.velocity.length() > 221).length };
+      g.startReplay(); await new Promise(r => setTimeout(r, 1500)); out.replaying = !!g.replay; g.stopReplay(); out.after = !!g.replay;
+      S.global = { ...g.DX_PRESETS.find(p => p[0] === 'arcade')[3] }; S.preset = 'arcade'; g.dxChanged();
+      return out; });
+    expect(r.bad + r.fast).toBe(0);
+    expect(r.sunk).toBeLessThan(10);
+    expect(r.replaying).toBe(true); expect(r.after).toBe(false);
+    expect(errors).toEqual([]);
+  });
 });

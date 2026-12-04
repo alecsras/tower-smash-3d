@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.19.0 — Mega builds
+
+- Builds of 10,000–50,000 blocks now play smoothly. In builds over 1,500 blocks ("sleeping giants"), standing blocks are frozen: they cost nothing until something can actually move them. Debris bounces off a frozen tower instead of waking it; only a blast strong enough to move a block, a hard hit, or losing everything that held it up sets a block loose.
+- Support: every block knows what holds it up. Knock out a tower's base and everything above comes down together, as one rigid falling section that breaks apart where it lands, instead of thousands of separate pieces.
+- Blasts: neighbouring blocks a blast throws leave as chunks (up to 48 blocks) that break up on landing. Blocks buried inside a solid mass are shielded.
+- Body budget: each device gets a limit on moving pieces (from its cores and memory). Past it, extra debris flies on a simple path and lands in piles, fracture keeps blocks whole, and falling sections stay in one piece, so the game keeps full speed. Settled rubble retires after a moment and costs nothing until hit again.
+- Measured in the new Mega Lab (test machine, physics on the main thread): a cannonball into a 10,000-block city went from 9,600 moving bodies and 91 ms of physics per step to 32 bodies and 1 ms; a nuke from 9,900 bodies and 105 ms to 1,700 and 31 ms. A nuke on the 50,653-block Monolith went from 50,653 bodies and 1,131 ms to 66 and 11 ms. A 10,000-domino field, which used to take over a second per frame, now runs its chain reaction with at most 1,500 dominoes moving at once.
+- Faster drawing: blocks boxed in on all sides aren't drawn until uncovered (Monolith draws 6,500 of its 50,653 blocks, 6.6× faster), and only blocks that moved are re-uploaded each frame.
+- Domino chains of any size: the helper that passes a tip along now checks neighbours through a grid instead of every object (1,500 ms → 8 ms per frame at 10,000 dominoes), and fallen dominoes rest for free.
+- Fixed: glass shattering woke every block in the world, which made one cannonball flatten whole mega builds.
+- New in Build Library → Mega: Mega City (10,080 blocks), Domino Field (10,050), Great Wall (21,840) and Monolith (50,653).
+- Settings → Mega builds: Auto / Smooth / Balanced / Maximum (Maximum = classic physics, every block simulated), "stay real-time" or "slow motion" past the limit, a performance overlay, an X-ray view (frozen blue, moving orange, flying grey) and a benchmark that recommends a mode. Levels, dailies, duels and engineer always use Auto.
+- Tested and not adopted: the multi-threaded Jolt physics engine. On 3,000 boxes it was 1.3–1.8× faster than Rapier with two threads, short of the 2× bar, and its stacks sagged at the same solver budget.
+
 ## 0.18.0 — Destruction dials
 
 - New dial button beside the camera button in Free Play: seven dials for how everything explodes — Blast power (×0.25–5), Blast size (×0.5–3), Launch speed (×0.5–4), Projectile weight (×0.5–10), Shatter (×0.25–4), Debris lift (×0–2) and Chain reactions (×0.5–3) — plus big-blast slow motion (off / auto / always).

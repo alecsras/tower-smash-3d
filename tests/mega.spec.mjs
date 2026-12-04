@@ -64,4 +64,33 @@ test.describe('Mega builds', () => {
     expect(r.left).toBeLessThan(3);    // nothing under it any more: it fell
     expect(r.right).toBeGreaterThan(3.4);   // still on its pillar
   });
+
+  test('Settings → Mega builds: modes change the budget, Maximum is classic physics, ranked modes use Auto', async ({ page }) => {
+    await page.evaluate(() => window.__game.openSettings());
+    await expect(page.locator('#settingsBody .lab', { hasText: 'Mega builds' })).toBeVisible();
+    await page.locator('#settingsBody .segtabs button', { hasText: 'Smooth' }).click();
+    const r = await page.evaluate(async () => { const g = window.__game, out = {};
+      out.smooth = [g.SAVE.megaMode, g.megaBudget()];
+      g.megaBuild('city'); await new Promise(r => setTimeout(r, 400)); out.smoothOn = [g.GIANT.on, g.GIANT.bodyBudget];
+      g.SAVE.megaMode = 'max'; g.megaBuild('city'); await new Promise(r => setTimeout(r, 400)); out.maxOn = g.GIANT.on;
+      g.startChallenge(g.campaignDef(0)); await new Promise(r => setTimeout(r, 300)); out.ranked = g.megaMode();
+      g.goHome(); g.enterFreePlay(); g.SAVE.megaMode = 'auto'; return out; });
+    expect(r.smooth).toEqual(['smooth', 800]);
+    expect(r.smoothOn).toEqual([true, 800]);
+    expect(r.maxOn).toBe(false);
+    expect(r.ranked).toBe('auto');
+  });
+
+  test('overlay, X-ray and the Mega Lab shelf', async ({ page }) => {
+    await page.evaluate(() => { const g = window.__game; g.SAVE.megaHud = true; g.megaBuild('city'); g.setXray(true); });
+    await expect(page.locator('#megaHud')).toContainText('live');
+    const blue = await page.evaluate(async () => { await new Promise(r => setTimeout(r, 500)); const g = window.__game, o = g.objs.find(q => q.type === 'block' && !q.gone && q.batch && q.dormant);
+      const c = o.batch.mesh.instanceColor; return [c.getX(o.bi), c.getZ(o.bi)]; });
+    expect(blue[1]).toBeGreaterThan(blue[0]);   // frozen blocks tint blue
+    await page.evaluate(() => { const g = window.__game; g.setXray(false); g.SAVE.megaHud = false; g.openLibrary('mega'); });
+    const cards = page.locator('#mgrid .card', { hasText: 'Mega Lab' }).or(page.locator('#mgrid .card').filter({ hasText: 'blocks' }));
+    await expect(page.locator('#mgrid .sect', { hasText: 'Mega Lab' })).toBeVisible();
+    await expect(page.locator('#mgrid .card', { hasText: 'Monolith' })).toContainText('50,653 blocks');
+    void cards;
+  });
 });

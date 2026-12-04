@@ -4,3 +4,5 @@
 #megaLab select,#megaLab button{font:12px system-ui;border-radius:8px;border:0;padding:6px 8px;background:#343844;color:#fff}
 #megaLab button{background:#e8742c;font-weight:700}
 #megaLab pre{white-space:pre-wrap;word-break:break-all;margin:0;max-height:40vh;overflow:auto}
+#megaHud{position:fixed;left:10px;top:calc(env(safe-area-inset-top) + 64px);z-index:30;pointer-events:none;white-space:pre;background:rgba(18,20,26,.72);color:#e9f0ff;border-radius:10px;padding:6px 9px;font:11px/1.4 ui-monospace,Menlo,monospace}
+body.doodle #megaHud{background:rgba(255,252,240,.9);color:#2a2a2a;border:1.5px solid #2a2a2a;font-family:'Patrick Hand',ui-monospace,monospace;font-size:13px}

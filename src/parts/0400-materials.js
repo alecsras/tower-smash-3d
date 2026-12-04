@@ -132,6 +132,7 @@ const CHUNK_GEOS = [0, 1, 2, 3].map(seed => {
   const f = g.toNonIndexed(); f.computeVertexNormals(); g.dispose(); return f;   // non-indexed: each facet catches light on its own
 });
 const batches = new Map(), batchMeshes = [];
+let XRAY = false;   // Mega builds X-ray view (1497-megactl.js): instance colours show what the physics is doing
 const _m4 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
 class Batch {
   constructor(geo, mat, cast) { this.geo = geo; this.mat = mat; this.cast = cast; this.items = []; this.cap = 0; this.mesh = null; this.swapIdx = []; this.grow(64); }
@@ -162,11 +163,11 @@ class Batch {
       if (o.mdirty) {
         if (big && i < this.hot && !o.pop) {   // promote into the hot zone
           const j = --this.hot, other = items[j];
-          if (other !== o) { items[j] = o; o.bi = j; items[i] = other; other.bi = i; writeMatrix(other); const t = other.tint || WHITE3; ic.setXYZ(i, t[0], t[1], t[2]); other.cdirty = false; o.cdirty = true; swaps++; if (i < lo) lo = i; this.swapIdx.push(i); }
+          if (other !== o) { items[j] = o; o.bi = j; items[i] = other; other.bi = i; writeMatrix(other); const t = (XRAY && other.xc) || other.tint || WHITE3; ic.setXYZ(i, t[0], t[1], t[2]); other.cdirty = false; o.cdirty = true; swaps++; if (i < lo) lo = i; this.swapIdx.push(i); }
         }
         writeMatrix(o); any = true;
       }
-      if (o.cdirty) { const t = o.tint || WHITE3; ic.setXYZ(o.bi, t[0], t[1], t[2]); o.cdirty = false; anyC = true; }
+      if (o.cdirty) { const t = (XRAY && o.xc) || o.tint || WHITE3; ic.setXYZ(o.bi, t[0], t[1], t[2]); o.cdirty = false; anyC = true; }
     }
     const im = this.mesh.instanceMatrix;
     if (any || swaps) {

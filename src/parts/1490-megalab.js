@@ -47,6 +47,7 @@ function throwAtKind(kind, t, pw) { curProj = kind; curSize = 1; const o = launc
 const MLAB = { rec: null, scene: null, buildMs: 0, blocks: 0 };
 // called from the frame loop with the real (uncapped) time since the last frame
 function megaFrame(ms) {
+  megaHudFrame(ms);
   const r = MLAB.rec; if (!r || ms <= 0) return;
   r.frames.push(ms);
   const st = P.stat; if (st.steps > r.lastSteps) { r.phys.push((st.ms - r.lastMs) / (st.steps - r.lastSteps)); r.lastSteps = st.steps; r.lastMs = st.ms; }

@@ -589,6 +589,13 @@ function renderMega() {
   const mh = document.createElement('div'); mh.className = 'sect'; mh.textContent = 'Material · builds load in this'; g.appendChild(mh);
   g.appendChild(themeChips(SAVE.matTheme || 'original', k => { SAVE.matTheme = k; persist(); renderMega(); }));
   g.insertAdjacentHTML('beforeend', `<div class="hint">⭐ ${totalStars()} stars · earn stars in Levels to unlock more materials</div>`);
+  { const h = document.createElement('div'); h.className = 'sect'; h.textContent = 'Mega Lab · 10,000–50,000 blocks'; g.appendChild(h);
+    for (const [id, em, n] of [['city', '🏙️', '10,080'], ['dominos', '🁢', '10,050'], ['wall', '🧱', '21,840'], ['monolith', '🗿', '50,653']]) {
+      const sc = MEGA_SCENES[id], b = document.createElement('button'); b.className = 'card mega';
+      b.innerHTML = `<span class="em">${em}</span><b>${sc.label}</b><small>${sc.note}</small><i>${n} blocks</i>`;
+      b.onclick = async () => { if (objs.some(o => !o.gone && o.type === 'block') && !(await confirmDlg(`Load ${sc.label}?`, 'This replaces what’s on the pad. You can’t undo it.', 'Load'))) return; closeLibrary(); megaBuild(id); toast(`${em} ${sc.label} · ${n} blocks`); };
+      g.appendChild(b);
+    } }
   for (const [title, list] of [['Mega builds · 500–5,000 blocks', PRESETS.filter(p => p.mega).sort((a, b) => countOf(a) - countOf(b))], ['Classic builds', PRESETS.filter(p => !p.mega)]]) {
     const h = document.createElement('div'); h.className = 'sect'; h.textContent = title; g.appendChild(h);
     for (const p of list) {

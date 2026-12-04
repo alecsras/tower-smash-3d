@@ -27,7 +27,7 @@ function forCells(a, pad, fn) {
       for (let z = Math.floor((a.lowerBound.z - pad) / HC); z <= Math.floor((a.upperBound.z + pad) / HC); z++) fn(hkey(x, y, z));
 }
 // ---- sleeping giants (see 1495-giants.js): shared state, declared here so builds made during start-up can use it ----
-const GIANT = { on: false, dirty: false, watch: new Set(), queue: [], cut: [], thrown: [], fly: [], flyT: 0, blastBudget: 2500, bodyBudget: 1500, qi: 0, wakes: 0, blast: 0, budget: 300, stats: { woken: 0, skipped: 0, cascaded: 0 } };
+const GIANT = { on: false, dirty: false, watch: new Set(), queue: [], cut: [], thrown: [], fly: [], flyT: 0, rn: 0, blastBudget: 2500, bodyBudget: 1500, qi: 0, wakes: 0, blast: 0, budget: 300, stats: { woken: 0, skipped: 0, cascaded: 0 } };
 const gFrozen = o => !o.gone && !o.glive && (o.dormant || o.body.pinned);
 function makeDormant(o) {
   if (o.glive) { o.glive = false; o.gfall = false; GIANT.watch.delete(o); }

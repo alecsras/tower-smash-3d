@@ -11,8 +11,8 @@ function gBuild() {
   GIANT.dirty = false; giantsReset();
   const bl = objs.filter(o => o.type === 'block' && !o.gone && !o.chunk && o.mat !== 'domino');
   for (const o of objs) { o.gsup = o.gdep = o.gnb = undefined; o.glive = o.gfall = o.gq = false; if (o.ghid) gShow(o); }
-  if (bl.length < GIANT_MIN || bonds.size || SAVE.giants === false) { P.setBudget(1e9); return; }
-  GIANT.on = true; P.setBudget(GIANT.bodyBudget);
+  if (bl.length < GIANT_MIN || bonds.size || megaClassic()) { P.setBudget(1e9); return; }
+  GIANT.on = true; GIANT.bodyBudget = megaBudget(); GIANT.slowmo = megaSlowmo(); P.setBudget(GIANT.slowmo ? 1e9 : GIANT.bodyBudget);
   // spatial hash (1 m cells) of every block's bounds
   const H = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
   for (const o of bl) {
@@ -108,7 +108,7 @@ function giantsTick() {
   GIANT.blast = 0;
   gFlyTick(simTime - (GIANT.flyT || simTime)); GIANT.flyT = simTime;
   let n = 0;
-  gDropCut();
+  gDropCut(); xrayTick(); if (++GIANT.rn % 12 === 0) gRetire();
   while (GIANT.qi < GIANT.queue.length && n < GIANT.budget) { const e = GIANT.queue[GIANT.qi++]; if (e.o.gq) { gWakeNow(e.o, e.imp); n++; } }
   if (GIANT.qi >= GIANT.queue.length) { GIANT.queue = []; GIANT.qi = 0; }
   for (const s of GIANT.watch) {
@@ -133,7 +133,7 @@ function gChunkBlast() {
   }
 }
 // the budget governor: in a mega build past the device's live-body budget, extra detail (fracture chunks, shards) is skipped
-const gOverBudget = () => GIANT.on && P.activeCount > GIANT.bodyBudget;
+const gOverBudget = () => GIANT.on && !GIANT.slowmo && P.activeCount > GIANT.bodyBudget;
 // ---- ballistic debris: gravity, spin and the ground, but no block-to-block collisions. Used only past the body
 // budget, for blocks a blast throws hard (they're in the air among thousands of others, where nobody can tell).
 // They land on a rubble height map, so they pile up, and then become ordinary resting blocks again.
@@ -171,12 +171,24 @@ function gFlyTick(dt) {
   }
   GIANT.fly = keep;
 }
+// ---- rubble retirement: in a mega build, a block that has crawled (under 0.15 m/s, barely turning) for 0.8 s is done
+// moving. It pins where it lies — drawn, solid, free — until a real hit frees it again. Keeps a landed collapse from
+// staying expensive while thousands of pieces jitter against each other.
+function gRetire() {
+  const dt = 12 / 60;
+  for (const pb of P.awake()) {
+    const o = pb.userData; if (!o || o.gone || o.type !== 'block' || pb.sect || pb.pinned || o.fly) continue;
+    const v = pb.velocity, w = pb.angularVelocity;
+    if (v.x * v.x + v.y * v.y + v.z * v.z < .0225 && w.x * w.x + w.y * w.y + w.z * w.z < .09) { pb.rt = (pb.rt || 0) + dt; if (pb.rt >= .8) { pb.rt = 0; P.pin(pb); GIANT.stats.retired = (GIANT.stats.retired || 0) + 1; if (o.gsup) { o.glive = false; GIANT.watch.delete(o); } } }
+    else pb.rt = 0;
+  }
+}
 // a blast asks whether (and how) to move frozen block q. Returns true when the blast should treat q normally now.
 function gBlast(q, vx, vy, vz, w) {
   const dv = Math.hypot(vx, vy, vz) / q.body.mass;
   if (dv < G_DV || (!q.gexp && dv < G_DV_BURIED)) { GIANT.stats.skipped++; return false; }   // too weak, or shielded by the blocks around it
   // past the body budget, the extra blocks a blast throws fly as ballistic debris instead of joining the physics
-  if (P.activeCount + GIANT.blast > GIANT.bodyBudget) { gFly(q, vx / q.body.mass, vy / q.body.mass, vz / q.body.mass, w); return false; }
+  if (!GIANT.slowmo && P.activeCount + GIANT.blast > GIANT.bodyBudget) { gFly(q, vx / q.body.mass, vy / q.body.mass, vz / q.body.mass, w); return false; }
   if (GIANT.blast < GIANT.blastBudget) { GIANT.blast++; gWakeNow(q, null); GIANT.thrown.push(q); return true; }
   gEnqueue(q, { v: new V3(vx, vy, vz), w }, false); return false;
 }

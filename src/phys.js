@@ -77,7 +77,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
     }
     detach() {
       if (!this.inWorld) return;
-      cmds.push(['rm', this.id]); byId.delete(this.id); this.inWorld = false; this._sleep = true; this.pinned = false;
+      cmds.push(['rm', this.id]); byId.delete(this.id); this.inWorld = false; this._sleep = true; this.pinned = false; this.sect = false;
     }
     pull() {}   // poses arrive with every step result
     isSleeping() { return !this.inWorld || this._sleep; }
@@ -109,7 +109,9 @@ export async function makePhysics({ src, worker: wantWorker }) {
   function apply(r, onHit) {
     stepNo++; stepsTotal += r.steps;
     if (r.unpinned) for (const id of r.unpinned) { const pb = byId.get(id); if (pb && pb.pinned) { pb.pinned = false; if (api.onUnpin) api.onUnpin(pb); } }
-    if (r.steps) { stat.pinned = r.pinned || 0; stat.groups = r.groups || 0; stat.ag = r.ag || 0; stat.ms += r.ms || 0; stat.steps += r.steps; stat.lastMs = (r.ms || 0) / r.steps; stat.worldBodies = r.bodies || 0; stat.frozen = r.frozen || 0; }
+    if (r.pinnedNew) for (const id of r.pinnedNew) { const pb = byId.get(id); if (pb) { pb.pinned = true; pb.sect = false; pb.velocity.set(0, 0, 0); pb.angularVelocity.set(0, 0, 0); if (api.onPin) api.onPin(pb); } }
+    if (r.freed) for (const id of r.freed) { const pb = byId.get(id); if (pb) pb.sect = false; }
+    if (r.steps) { stat.pinned = r.pinned || 0; stat.groups = r.groups || 0; stat.ag = r.ag || 0; stat.colliders = r.colliders || 0; stat.ms += r.ms || 0; stat.steps += r.steps; stat.lastMs = (r.ms || 0) / r.steps; stat.worldBodies = r.bodies || 0; stat.frozen = r.frozen || 0; }
     for (const pb of byId.values()) pb._sleep = true;
     const a = r.poses;
     for (let k = 0; k < a.length; k += POSE) {
@@ -155,6 +157,12 @@ export async function makePhysics({ src, worker: wantWorker }) {
     get stepNo() { return stepNo; }, get stepsTotal() { return stepsTotal; }, get activeCount() { return activeCount; }, get busy() { return inFlight; },
     bodies: () => byId.values(),
     setBudget(n) { cmds.push(['budget', n]); },
+    // everything was removed (the pad was cleared): drop the queued per-body commands and start a fresh world
+    reset() {
+      for (const pb of byId.values()) { pb.inWorld = false; pb._sleep = true; pb.pinned = false; pb.sect = false; }
+      byId.clear(); activeCount = 0;
+      cmds = cmds.filter(c => c[0] === 'budget' || c[0] === 'iters'); cmds.push(['reset']);
+    },
     setIterations(n) { if (n !== iters) { iters = n; cmds.push(['iters', n]); } },
     // fixed joint between two bodies in the simulation (b null = the ground); returns a joint id
     addJoint(a, b, la, fa, lb, fb) { const jid = nextJoint++; cmds.push(['joint', jid, a.id, b ? b.id : -1, la, fa, lb, fb]); return jid; },
@@ -164,7 +172,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
     group(pbs) { const ids = pbs.filter(pb => pb.inWorld && !pb.pinned).map(pb => { pb.sect = true; return pb.id; }); if (ids.length > 1) cmds.push(['group', nextGroup++, ids]); },
     pin(pb) { if (pb.inWorld && !pb.pinned) { pb.pinned = true; cmds.push(['pin', pb.id]); } },
     unpin(pb) { if (pb.inWorld && pb.pinned) { pb.pinned = false; pb._sleep = false; cmds.push(['unpin', pb.id]); } },
-    onUnpin: null
+    onUnpin: null, onPin: null
   };
   return api;
 }

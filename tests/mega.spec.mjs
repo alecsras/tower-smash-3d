@@ -30,7 +30,7 @@ test.describe('Mega builds', () => {
 
   test('cutting a tower at its base drops the part above as falling sections, not thousands of loose blocks', async ({ page }) => {
     test.setTimeout(300_000);
-    const r = await page.evaluate(async () => { const g = window.__game; g.megaBuild('city'); await new Promise(r => setTimeout(r, 600));
+    const r = await page.evaluate(async () => { const g = window.__game; g.SAVE.megaMode = 'balanced'; g.megaBuild('city'); await new Promise(r => setTimeout(r, 600));   // 1,500-block budget: the tower fits
       // remove the bottom two floors of the centre tower
       const base = g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.body.position.x) < 4.5 && Math.abs(o.body.position.z) < 4.5 && o.body.position.y < 2);
       base.forEach(o => g.removeObj(o));
@@ -39,12 +39,38 @@ test.describe('Mega builds', () => {
       const tower = g.objs.filter(o => o.type === 'block' && !o.gone && o.home && Math.abs(o.home.p.x) < 4.5 && Math.abs(o.home.p.z) < 4.5);
       const fell = tower.filter(o => o.home.p.y - o.body.position.y > 1).length;
       const bad = g.objs.filter(o => !o.gone && !Number.isFinite(o.body.position.y)).length;
+      g.SAVE.megaMode = 'auto';
       return { removed: base.length, tower: tower.length, fell, peak, sections: g.GIANT.stats.sections || 0, bad, others: g.objs.filter(o => o.type === 'block' && !o.gone && o.home && (Math.abs(o.home.p.x) > 6 || Math.abs(o.home.p.z) > 6) && o.body.position.distanceTo(o.home.p) > .3).length }; });
     expect(r.removed).toBe(56);
     expect(r.sections).toBeGreaterThan(0);
     expect(r.fell / r.tower).toBeGreaterThan(.9);   // the whole tower above came down
     expect(r.peak).toBeLessThan(r.tower / 2);       // ...as sections, not one body per block
     expect(r.bad).toBe(0);
+  });
+
+  test('a cut-off piece too big for the budget crumbles into a pile instead: no bodies, no overlaps, nothing floating', async ({ page }) => {
+    test.setTimeout(300_000);
+    const r = await page.evaluate(async () => { const g = window.__game; g.SAVE.megaMode = 'smooth'; g.megaBuild('city'); await new Promise(r => setTimeout(r, 600));   // 800-block budget: the tower does not fit
+      const base = g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.body.position.x) < 4.5 && Math.abs(o.body.position.z) < 4.5 && o.body.position.y < 2);
+      base.forEach(o => g.removeObj(o));
+      let peak = 0; const t0 = g.simTime;
+      while (g.simTime - t0 < 6) { await new Promise(r => setTimeout(r, 100)); peak = Math.max(peak, g.P.activeCount); }
+      g.SAVE.megaMode = 'auto';
+      const tower = g.objs.filter(o => o.type === 'block' && !o.gone && o.home && Math.abs(o.home.p.x) < 4.5 && Math.abs(o.home.p.z) < 4.5);
+      // every landed block sits on the ground or on another block, and no two share a spot
+      const seen = new Map(); let overlap = 0, floating = 0;
+      for (const o of g.objs) { if (o.gone || o.type !== 'block' || o.fly) continue; const p = o.body.position, k = Math.round(p.x * 2) + ',' + Math.round(p.y * 2) + ',' + Math.round(p.z * 2); if (seen.has(k)) overlap++; seen.set(k, o); }
+      for (const o of tower) { const p = o.body.position; if (p.y > .6 && !seen.has(Math.round(p.x * 2) + ',' + Math.round((p.y - 1) * 2) + ',' + Math.round(p.z * 2)) && o.dormant) floating++; }
+      return { tower: tower.length, crumbled: g.GIANT.stats.crumbled || 0, peak, flying: g.GIANT.fly.length, overlap, floating, top: Math.max(...tower.map(o => o.body.position.y)),
+        fell: tower.filter(o => o.home.p.y - o.body.position.y > 1).length, others: g.objs.filter(o => o.type === 'block' && !o.gone && o.home && (Math.abs(o.home.p.x) > 6 || Math.abs(o.home.p.z) > 6) && o.body.position.distanceTo(o.home.p) > .3).length }; });
+    expect(r.crumbled).toBeGreaterThan(900);
+    expect(r.peak).toBeLessThan(200);          // almost nothing entered the physics
+    expect(r.flying).toBe(0);                  // and it has all landed
+    expect(r.fell / r.tower).toBeGreaterThan(.85);
+    expect(r.top).toBeLessThan(25);            // a 40 m tower is now a pile
+    expect(r.overlap).toBe(0);
+    expect(r.floating).toBeLessThan(r.tower * .02);
+    expect(r.others).toBeLessThan(40);         // the other eight towers still stand
   });
 
   test('an unsupported overhang falls; a supported one stays', async ({ page }) => {
@@ -139,5 +165,85 @@ test.describe('Mega builds: nukes never stop the game', () => {
     expect(r.hidden).toBeGreaterThan(40000);
     expect(r.frames).toBeGreaterThan(5);
     expect(r.buried).toBe(0);   // before the fix every snapshot held all 44,000+ of them
+  });
+});
+
+// v0.19.2: the second review. Each of these was a way to freeze, stall or strand a mega build.
+test.describe('Mega builds: second review', () => {
+  const start = async (page, query = '') => { const errors = await open(page, { query }); await page.evaluate(() => { const g = window.__game; g.SAVE.sandbox = true; g.SAVE.megaMode = 'balanced'; g.enterFreePlay(); g.PROF.noRender = true; }); return errors; };
+  const simFor = (page, secs) => page.evaluate(async secs => { const g = window.__game, t0 = g.simTime, w0 = performance.now(); let peak = 0, world = 0;
+    while (g.simTime - t0 < secs && performance.now() - w0 < 60000) { await new Promise(r => setTimeout(r, 100)); peak = Math.max(peak, g.P.activeCount, g.P.stat.colliders || 0); world = Math.max(world, g.P.stat.worldBodies || 0); }
+    return { peak, world, sim: g.simTime - t0 }; }, secs);
+
+  test('an earthquake shakes the top loose within the budget instead of waking all 10,000 blocks', async ({ page }) => {
+    test.setTimeout(240_000);
+    const errors = await start(page);
+    await page.evaluate(async () => { const g = window.__game; g.megaBuild('city'); await new Promise(r => setTimeout(r, 600)); g.startQuake(); });
+    const r = await simFor(page, 6.5), look = await page.evaluate(() => window.__game.megaLook());
+    expect(r.sim).toBeGreaterThan(6);                 // the game kept running
+    expect(r.peak).toBeLessThan(1500 * 1.6);          // around the 1,500 budget, not 10,080
+    expect(look.movedPct + look.gone).toBeGreaterThan(1);   // and it did shake things down
+    expect(look.standingPct).toBeGreaterThan(50);
+    expect(errors).toEqual([]);
+  });
+
+  test('a battering ram knocks blocks out of a mega wall (a hit hands its momentum to the block it frees)', async ({ page }) => {
+    test.setTimeout(240_000);
+    await start(page);
+    await page.evaluate(async () => { const g = window.__game; g.megaBuild('wall'); await new Promise(r => setTimeout(r, 600)); g.throwAt('ram', 0, 3, -40, 1); });
+    const r = await simFor(page, 4), look = await page.evaluate(() => window.__game.megaLook());
+    expect(look.movedPct * 21840 / 100).toBeGreaterThan(8);   // was 0: the ram bounced off as if the wall were one solid rock
+    expect(look.standingPct).toBeGreaterThan(97);             // local damage only
+    expect(r.peak).toBeLessThan(1500);
+  });
+
+  test('a black hole beside Monolith leaves the buried blocks out of the physics world', async ({ page }) => {
+    test.setTimeout(300_000);
+    const errors = await start(page);
+    await page.evaluate(async () => { const g = window.__game; g.megaBuild('monolith'); await new Promise(r => setTimeout(r, 1500)); g.throwAt('hole', 0, 20, 18, .8); });
+    const r = await simFor(page, 5);
+    expect(r.sim).toBeGreaterThan(4.5);
+    expect(r.world).toBeLessThan(12000);              // was 27,000+ (every block in reach, buried or not)
+    expect(errors).toEqual([]);
+  });
+
+  test('switching to Build while debris is in the air strands nothing; Rebuild starts from a clean physics world', async ({ page }) => {
+    test.setTimeout(300_000);
+    const errors = await start(page);
+    const r = await page.evaluate(async () => { const g = window.__game, wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
+      g.SAVE.megaMode = 'smooth'; g.megaBuild('city'); await wait(600); g.boom(0, 4, 0, 4); await wait(500);
+      out.flying = g.GIANT.fly.length; g.setMode('build'); out.onInBuild = g.GIANT.on;
+      const t0 = g.simTime, w0 = performance.now(); while ((g.simTime - t0 < 3 || g.GIANT.fly.length) && g.simTime - t0 < 9 && performance.now() - w0 < 90000) await wait(100);   // (a block thrown straight up at the 60 m/s cap is in the air for 6 s)
+      out.stranded = g.objs.filter(o => !o.gone && o.fly && !g.GIANT.fly.includes(o)).length; out.stillFlying = g.GIANT.fly.length;
+      const standing = g.objs.find(o => !o.gone && o.type === 'block' && o.dormant && o.gdep && o.gdep.length && !o.gaway);   // erase a supporting block: what it held stays put in Build
+      const above = standing.gdep[0], y0 = above.body.position.y; g.removeObj(standing); await wait(800); out.dropInBuild = y0 - above.body.position.y;
+      g.setMode('throw'); await wait(600); g.rebuild2(); await wait(1200);
+      out.afterRebuild = [g.objs.filter(o => !o.gone).length, g.P.stat.worldBodies, g.P.activeCount, g.rec.frames.length, g.GIANT.on];
+      const t1 = g.simTime; await wait(700); out.running = g.simTime > t1; g.SAVE.megaMode = 'auto'; return out; });
+    expect(r.flying).toBeGreaterThan(200);
+    expect(r.onInBuild).toBe(true);
+    expect(r.stranded).toBe(0); expect(r.stillFlying).toBe(0);
+    expect(Math.abs(r.dropInBuild)).toBeLessThan(.05);
+    expect(r.afterRebuild.slice(0, 3)).toEqual([10080, 0, 0]);
+    expect(r.afterRebuild[3]).toBeLessThan(40);       // the replay buffer no longer holds the old 10,080 blocks
+    expect(r.afterRebuild[4]).toBe(true);
+    expect(r.running).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('the toppled counter counts crumbled and landed blocks, and Auto fits its budget to the device', async ({ page }) => {
+    test.setTimeout(300_000);
+    await start(page);
+    const r = await page.evaluate(async () => { const g = window.__game, wait = ms => new Promise(r => setTimeout(r, ms));
+      g.SAVE.megaMode = 'smooth'; g.megaBuild('city'); await wait(600);
+      g.objs.filter(o => o.type === 'block' && !o.gone && Math.abs(o.body.position.x) < 4.5 && Math.abs(o.body.position.z) < 4.5 && o.body.position.y < 2).forEach(o => g.removeObj(o));
+      const t0 = g.simTime; while (g.simTime - t0 < 6) await wait(100); g.updateHud();
+      const scored = g.objs.filter(o => o.scored).length;
+      g.SAVE.megaMode = 'auto'; g.megaBuild('city'); await wait(600); const b0 = g.GIANT.bodyBudget; g.boom(0, 4, 0, 4);
+      const t1 = g.simTime, w1 = performance.now(); while (g.simTime - t1 < 5 && performance.now() - w1 < 60000) await wait(100);
+      return { scored, hud: document.getElementById('hud').textContent, b0, b1: g.GIANT.bodyBudget, auto: g.GIANT.auto }; });
+    expect(r.scored).toBeGreaterThan(900);            // the whole centre tower (1,064 blocks above the cut) counts as toppled
+    expect(r.auto).toBe(true);
+    expect(r.b1).toBeGreaterThanOrEqual(400); expect(r.b1).toBeLessThanOrEqual(3000); expect(r.b1 % 100).toBe(0);
   });
 });

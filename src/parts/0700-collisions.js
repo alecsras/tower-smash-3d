@@ -111,7 +111,7 @@ function shatter(o) {
     addObj({ body, spec: Bx(o.mat || 'glass', s, s / 4, s), sc: [s, s / 4, s], mat: o.mat || 'glass', type: 'shard', born: simTime });
   }
   for (let i = 0; i < 24; i++) spawnP(p.x, p.y, p.z, rand(-4, 4), rand(-1, 5), rand(-4, 4), .7, o.mat === 'crystal' ? [.85, .6, 1] : [.85, .95, 1], .12, -12, 0);
-  wakeAll(); snd.glass(1);
+  wakeNear(o.body.position, 3); snd.glass(1);   // (this used to wake every body in the world for each pane of glass)
 }
 
 const flashMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false }));
@@ -141,7 +141,7 @@ function explodeAt(c, power = 1, style) {
     if (dist > R) { if (q.tnt && dist < CR && !q.chain) { q.chain = true; pendingBoom.push({ o: q, t: simTime + rand(.08, .2) * CD }); } continue; }
     const f = 1 - dist / R, imp = K * Math.pow(f, 1.4) * Math.sqrt(q.body.mass), sp = 7 * f;
     const ix = (qp.x - c.x) / dist * imp, iy = ((qp.y - c.y) / dist + UP) * imp, iz = (qp.z - c.z) / dist * imp;
-    if (GIANT.on && q.gsup && gFrozen(q) && !gBlast(q, ix, iy, iz, [rand(-sp, sp), rand(-sp, sp), rand(-sp, sp)])) continue;   // sleeping giants: too weak, shielded, or queued
+    if (GIANT.on && q.type === 'block' && !q.chunk && q.mat !== 'domino' && (q.gsup ? gFrozen(q) : q.dormant || q.body.pinned) && !gBlast(q, ix, iy, iz, [rand(-sp, sp), rand(-sp, sp), rand(-sp, sp)])) continue;   // sleeping giants: too weak, shielded, or queued
     activate(q);
     q.body.applyImpulse(new V3(ix, iy, iz));
     const w = q.body.angularVelocity; q.body.setAngularVelocity(w.x + rand(-sp, sp), w.y + rand(-sp, sp), w.z + rand(-sp, sp));

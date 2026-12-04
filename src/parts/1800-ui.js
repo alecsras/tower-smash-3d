@@ -8,7 +8,7 @@ function updateHud() {
   let down = 0;
   for (const o of homes) {
     if (o.scored) { down++; continue; }                       // once toppled, it counts as down
-    if (!o.gone && (o.dormant || o.body.pinned) && !o.glive) continue;   // frozen where it was built: still standing (mega builds: most blocks)
+    if (!o.gone && o.gsup && !o.gmoved && !o.gaway && !o.glive && (o.dormant || o.body.pinned)) continue;   // mega builds: frozen where it was built, so still standing
     const h = o.home, p = o.body.position, q = o.body.quaternion;
     const dot = Math.abs(q.x * h.q.x + q.y * h.q.y + q.z * h.q.z + q.w * h.q.w);
     if (o.gone || p.distanceTo(h.p) > .6 || 2 * Math.acos(Math.min(1, dot)) > (o.mat === 'domino' ? .22 : .45)) { down++; if (!o.scored) { o.scored = true; scoreTopple(o); } }

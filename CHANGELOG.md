@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.19.2 — Mega builds: second review
+
+A full re-check of mega builds: every weapon fired at Mega City and Monolith, earthquakes, tornadoes, Build mode mid-collapse, Rebuild, replays and every Mega setting, with the phone-style background physics and a slowed-down CPU. No errors remained from 0.19.1, but the review found these and fixed them:
+
+- **Earthquake on a mega build** woke every block at once (50,653 on Monolith), which would hang a phone. It now shakes the highest exposed blocks loose in waves, within the device's budget.
+- **Kinetic weapons did almost nothing to mega builds.** A cannonball or battering ram that freed a frozen block had already bounced off it as if off solid rock. The hit now hands its momentum to the block (only the head-on part, so debris sliding past a wall doesn't drag the wall along).
+- **The physics could fall seconds behind** on a solid build. Fixes: blocks boxed in on all sides stay out of the physics world until uncovered (a black hole beside Monolith used to pull 27,000 of them in); clearing the pad starts a fresh physics world instead of removing tens of thousands of bodies one by one; frozen blocks are no longer pulled out of the world and put back every second during a collapse; and the engine skips a per-step rebuild of a query tree it never uses.
+- **The budget now counts awake blocks, not bodies.** A falling tower section counts every block in it, because that is what it costs. A cut-off piece that fits the budget still falls as one real section; one that doesn't (most of a tower) crumbles into flying debris that spreads outward and piles up.
+- **Debris piles are real now.** Flying debris lands on a height map of the standing structure and the rubble, bounces off walls instead of passing through them, slumps into slopes, sits square without overlapping, and joins the support graph: knock out what's under a pile and the pile falls.
+- **Auto fits itself to the device.** It measures what a moving block really costs on this phone and steers the budget (400–3,000 blocks) toward 13 ms of physics a step, dropping fast when a step runs long. What it learns is remembered.
+- **Sections and rubble settle.** A section that has come to rest pins in place (it used to keep thousands of colliders in play), blocks freed from a section can settle too (a stale flag stopped them), and nothing pressed into the ground is pinned there.
+- **Switching to Build while debris was in the air** left it hanging there. Mega physics now stays on in Build mode; erasing a block there leaves what it held in place, as in any build. The builder's gravity test switches to classic physics first.
+- **The toppled counter** missed blocks that had landed as debris (a 0.19.1 regression).
+- **Glass** no longer wakes every body in the world when a pane shatters; only what is near it. Continuous collision switches off again once a fast block slows down. At most a few thousand blocks fly at once; past that a blast throws no more and the rest of a collapsing piece drops straight onto the pile. Rebuilding a mega build drops the old replay buffer, which had kept every removed block in memory for seven seconds.
+
+Measured on the 2-core test machine with background physics and the CPU slowed 2×: firing all 94 weapons at Monolith in a fixed stretch of real time took the simulation through 93 seconds with no stalls (at the start of the review: about 50, with stalls of 7 seconds or more); on Mega City 106 seconds (at the start: 62).
+
 ## 0.19.1 — Nukes on mega builds no longer crash
 
 - Fixed: a second nuke (or any later blast) on a mega build could stop the game. Blocks thrown as flying debris had left the support graph, and a later collapse tripped over them inside the frame loop. The look-ups are now guarded, and the frame loop itself survives any error: it's reported once and the next frame runs as usual.

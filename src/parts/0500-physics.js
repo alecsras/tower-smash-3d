@@ -30,7 +30,7 @@ function forCells(a, pad, fn) {
 const GIANT = { on: false, dirty: false, watch: new Set(), queue: [], cut: [], thrown: [], fly: [], flyT: 0, rn: 0, blastBudget: 2500, bodyBudget: 1500, qi: 0, wakes: 0, blast: 0, budget: 300, stats: { woken: 0, skipped: 0, cascaded: 0 } };
 const gFrozen = o => !o.gone && !o.glive && (o.dormant || o.body.pinned);
 function makeDormant(o) {
-  if (o.glive) { o.glive = false; o.gfall = false; GIANT.watch.delete(o); }
+  if (o.gmoved && o.gsup) gToRubble(o); else if (o.glive) { o.glive = false; o.gfall = false; GIANT.watch.delete(o); }
   o.dormant = true; o.aabb = o.body.getAABB(); o.cells = [];
   forCells(o.aabb, 0, k => { let st = dormant.get(k); if (!st) dormant.set(k, st = new Set()); st.add(o); o.cells.push(k); });
 }
@@ -38,7 +38,9 @@ function unDormant(o) {
   for (const k of o.cells) { const st = dormant.get(k); if (st) { st.delete(o); if (!st.size) dormant.delete(k); } }
   o.cells = null; o.dormant = false;
 }
-function activate(o) { if (!o.dormant || o.gone) return; unDormant(o); o.body.attach(true, GIANT.on && !!o.gsup && !o.glive); if (o.bonds) wakeBonded(o); }   // joins asleep
+// (mega builds: a block boxed in on all six sides stays out of the physics world until a neighbour leaves. Nothing can
+// touch it, and a black hole near a solid 50,000-block build used to pull 27,000 of them in, which took most of a second)
+function activate(o) { if (!o.dormant || o.gone) return; if (GIANT.on && o.gsup && !o.gexp && !o.glive) return; unDormant(o); o.body.attach(true, GIANT.on && !!o.gsup && !o.glive); if (o.bonds) wakeBonded(o); }   // joins asleep
 function activateNear(aabb, pad) {
   const found = new Set();
   forCells(aabb, pad, k => { const st = dormant.get(k); if (st) for (const o of st) if (overlap(aabb, o.aabb, pad)) found.add(o); });
@@ -59,13 +61,17 @@ function deactivateCalm() {
   const hot = new Set(); let n = 0;
   for (const pb of P.bodies()) { n++; if (!pb.isSleeping()) forCells(pb.getAABB(), 1.5, k => hot.add(k)); }
   if (n < 1500) return;
+  // (mega builds: pinned blocks stay in the world while a collapse is going. They cost almost nothing there, and
+  // pulling thousands out at once, only to put them back as debris rolls near, made the physics stutter every second)
   for (const pb of [...P.bodies()]) { const o = pb.userData;
-    if (!o || o.type !== 'block' || o.gone || !pb.isSleeping() || o.bonds) continue;
+    if (!o || o.type !== 'block' || o.gone || !pb.isSleeping() || o.bonds || pb.pinned) continue;
     let near = false; forCells(pb.getAABB(), .3, k => { if (hot.has(k)) near = true; }); if (near) continue;
     pb.detach(); makeDormant(o); }
 }
 function deactivateResting() {      // once everything has settled, send sleeping blocks back to dormancy
+  let left = GIANT.on ? 400 : Infinity;   // mega builds: a few hundred at a time (called once a second), never thousands in one frame
   for (const pb of [...P.bodies()]) { const o = pb.userData; if (o && o.type === 'block' && !o.gone && pb.isSleeping()) {
+    if (left-- <= 0) break;
     if (o.bonds && o.bonds.some(b => { const q = b.a === o ? b.b : b.a; return q && !q.gone && !q.dormant && !q.body.isSleeping(); })) continue;
     if (o.bonds) dropJointsOf(o); pb.detach(); makeDormant(o); } }
 }

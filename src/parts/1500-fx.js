@@ -78,6 +78,8 @@ function updateFire() {
 // ---- instant replay: records the last ~7 s of motion and plays it back cinematically ----
 const REC_WIN = 7;
 const rec = { frames: [], starts: [], removes: [], fx: [], fno: 0, on: true };
+// a cleared mega build is not kept alive by the replay buffer (tens of thousands of blocks per Rebuild otherwise)
+function recClear() { rec.frames = []; rec.starts = []; rec.removes = []; rec.fx = []; $('replayBtn').classList.remove('show'); }
 function recordFrame() {
   if (!rec.on || replay) return;
   rec.fno++;

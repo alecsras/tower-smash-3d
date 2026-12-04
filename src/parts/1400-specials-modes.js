@@ -188,8 +188,7 @@ function updateTornado(f, dt) {
 // ---- earthquake: the ground itself becomes a moving (kinematic) slab ----
 function startQuake() {
   if (quake) return;
-  for (const o of objs) if (o.dormant) activate(o);
-  wakeAll();
+  if (GIANT.on) gQuakeWave(true); else { for (const o of objs) if (o.dormant) activate(o); wakeAll(); }
   P.quake('start');
   quake = { t0: simTime, dur: 5.5, nextWake: 0 };
   snd.quake(); toast('🌍 Earthquake!');
@@ -203,7 +202,7 @@ function updateQuake() {
   P.quake('move', ox, oy, oz);
   groundMesh.position.set(ox, oy, oz); pad.position.set(ox, -.06 + .025 + oy, oz); if (grid) grid.position.set(ox, .005 + oy, oz);
   shake = Math.max(shake, .22 * env);
-  if (simTime > quake.nextWake) { quake.nextWake = simTime + .4; wakeAll();
+  if (simTime > quake.nextWake) { quake.nextWake = simTime + .4; wakeAll(); if (GIANT.on) gQuakeWave(false);
     for (let i = 0; i < 12; i++) spawnP(rand(-buildR, buildR), .1, rand(-buildR, buildR), rand(-1, 1), rand(.5, 2), rand(-1, 1), 1.4, [.6, .52, .4], rand(.6, 1.2), 0, 1.5, .5); }
   if (t >= quake.dur) {
     P.quake('end'); quake = null;

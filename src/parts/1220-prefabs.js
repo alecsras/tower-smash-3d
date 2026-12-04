@@ -163,6 +163,7 @@ function renderPrefabs() {
 function testGravity() {
   const bl = objs.filter(o => !o.gone && o.type === 'block'); if (!bl.length) { toast('Build something first'); return; }
   if (bl.length > 4000) { toast('Too many blocks to test at once (max 4,000)'); return; }
+  if (GIANT.on) giantsOff();   // a gravity test is a classic-physics test: every block free to move
   const saved = bl.map(poseOf), start = bl.map(o => o.body.position.clone());
   for (const o of bl) activate(o); wakeAll(); toast('⚖️ Testing gravity…');
   later(2.5, () => {

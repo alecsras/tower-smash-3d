@@ -7,7 +7,7 @@ let last = performance.now(), hudT = 0;
 const gov = { acc: 0, n: 0, slow: 0, done: !!(navigator.webdriver) || SAVE.qmode !== 'auto' };
 let idleT = 0, skipFrame = false, fpsT = 0;
 // ?debug profiler: ms spent per section, averaged (window.__game.PROF)
-const PROF = { on: false, t: 0, sec: {}, frames: 0, worst: 0 };
+const PROF = { on: false, t: 0, sec: {}, cur: {}, worstBy: null, frames: 0, worst: 0 };
 function projTick(o) {
   dxFastTrail(o);
   if (arsenalTick(o)) return;
@@ -16,10 +16,10 @@ function projTick(o) {
   if (o.hole && (due || age > 1.8)) return spawnHole(o);
   if (o.bomb && (due || age > (o.life || (o.rocket ? 3.5 : 4.5)))) explode(o, o.power || 1);
 }
-function prof(name) { if (!PROF.on) return; const n = performance.now(); if (name !== 'frame') PROF.sec[name] = (PROF.sec[name] || 0) + n - PROF.t; else PROF.t0 = n; PROF.t = n; }
-function profEnd() { if (!PROF.on) return; PROF.frames++; PROF.worst = Math.max(PROF.worst, performance.now() - PROF.t0); }
+function prof(name) { if (!PROF.on) return; const n = performance.now(); if (name !== 'frame') { PROF.sec[name] = (PROF.sec[name] || 0) + n - PROF.t; PROF.cur[name] = (PROF.cur[name] || 0) + n - PROF.t; } else { PROF.t0 = n; PROF.cur = {}; } PROF.t = n; }
+function profEnd() { if (!PROF.on) return; PROF.frames++; const d = performance.now() - PROF.t0; if (d > PROF.worst) { PROF.worst = d; PROF.worstBy = PROF.cur; } }   // worstBy: where the slowest frame's time went
 function profReport() { const r = {}; for (const [k, v] of Object.entries(PROF.sec)) r[k] = +(v / Math.max(1, PROF.frames)).toFixed(2); r.frames = PROF.frames; r.worst = +PROF.worst.toFixed(1); return r; }
-function profReset() { PROF.sec = {}; PROF.frames = 0; PROF.worst = 0; }
+function profReset() { PROF.sec = {}; PROF.frames = 0; PROF.worst = 0; PROF.worstBy = null; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
 // one bad frame must never stop the game: an error is reported once and the next frame runs as usual
 let tickErr = 0;

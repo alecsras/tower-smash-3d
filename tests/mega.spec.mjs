@@ -112,3 +112,32 @@ test.describe('Mega builds', () => {
     expect(errors).toEqual([]);
   });
 });
+
+// the v0.19.0 crash: a second nuke on a mega build threw inside the frame loop and froze the game
+test.describe('Mega builds: nukes never stop the game', () => {
+  for (const scene of ['city', 'wall'])
+    test(`two nukes on ${scene} with background physics: no errors, the game keeps running`, async ({ page }) => {
+      test.setTimeout(300_000);
+      const errors = await open(page, { query: '?worker=1' });
+      const r = await page.evaluate(async s => { const g = window.__game; g.SAVE.sandbox = true; g.enterFreePlay(); g.PROF.noRender = true;
+        g.megaBuild(s); await new Promise(r => setTimeout(r, 800));
+        g.throwAt('nuke', 0, 4, 0, .8); const t0 = g.simTime; while (g.simTime - t0 < 3) await new Promise(r => setTimeout(r, 100));
+        g.throwAt('nuke', 3, 4, -3, .8); const t1 = g.simTime; while (g.simTime - t1 < 4) await new Promise(r => setTimeout(r, 100));
+        const t2 = g.simTime; await new Promise(r => setTimeout(r, 1500)); g.PROF.noRender = false;
+        return { mode: g.P.mode, advancing: g.simTime > t2 }; }, scene);
+      expect(r.mode).toBe('worker'); expect(r.advancing).toBe(true);
+      expect(errors).toEqual([]);
+    });
+
+  test('the replay recorder never stores hidden (buried) blocks', async ({ page }) => {
+    test.setTimeout(240_000);
+    await open(page);
+    const r = await page.evaluate(async () => { const g = window.__game; g.SAVE.sandbox = true; g.enterFreePlay(); g.PROF.noRender = true;
+      g.megaBuild('monolith'); await new Promise(r => setTimeout(r, 800)); const hidden = g.GIANT.stats.hidden;
+      g.throwAt('cannon', 0, 20, 18, 1); const t0 = g.simTime; while (g.simTime - t0 < 2) await new Promise(r => setTimeout(r, 100));
+      g.PROF.noRender = false; let buried = 0; for (const f of g.rec.frames) for (const o of f.list) if (o.ghid) buried++; return { hidden, buried, frames: g.rec.frames.length }; });
+    expect(r.hidden).toBeGreaterThan(40000);
+    expect(r.frames).toBeGreaterThan(5);
+    expect(r.buried).toBe(0);   // before the fix every snapshot held all 44,000+ of them
+  });
+});

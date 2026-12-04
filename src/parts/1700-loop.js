@@ -21,7 +21,15 @@ function profEnd() { if (!PROF.on) return; PROF.frames++; PROF.worst = Math.max(
 function profReport() { const r = {}; for (const [k, v] of Object.entries(PROF.sec)) r[k] = +(v / Math.max(1, PROF.frames)).toFixed(2); r.frames = PROF.frames; r.worst = +PROF.worst.toFixed(1); return r; }
 function profReset() { PROF.sec = {}; PROF.frames = 0; PROF.worst = 0; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) last = performance.now(); });
+// one bad frame must never stop the game: an error is reported once and the next frame runs as usual
+let tickErr = 0;
 function tick(now) {
+  try { tick0(now); } catch (e) {
+    if (!tickErr++) setTimeout(() => { throw e; });
+    requestAnimationFrame(tick);
+  }
+}
+function tick0(now) {
   if (document.hidden) { requestAnimationFrame(tick); return; }
   megaFrame(now - last); const rawDt = Math.min(.05, (now - last) / 1000); last = now;
   fpsAvg = fpsAvg ? fpsAvg * .95 + (1 / Math.max(rawDt, .001)) * .05 : 60; perfFrame(rawDt); dxPerfWatch(rawDt);
@@ -60,7 +68,7 @@ function tick(now) {
   }
   if (pendingBoom.length) { const due = pendingBoom.filter(b => simTime >= b.t); pendingBoom = pendingBoom.filter(b => simTime < b.t); due.forEach(b => explode(b.o, 1.15)); }
   for (const o of objs) {
-    if (o.gone) continue;
+    if (o.gone || o.dormant) continue;   // dormant blocks (most of a mega build) can't move
     if (o.type === 'shard' && simTime - o.born > 4) { removeObj(o); continue; }
     { const p = o.body.position; if (!(p.y > -30) || Math.abs(p.x) > 400 || Math.abs(p.z) > 400) { removeObj(o); continue; } }   // fell off, flew off, or broke
     syncMesh(o);

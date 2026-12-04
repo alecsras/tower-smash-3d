@@ -44,7 +44,7 @@ function gBuild() {
     o.gexp = o.gface !== 63;   // exposed = at least one face open to the air
   }
   // blocks boxed in on all six sides aren't drawn (or shadowed) until a neighbour leaves
-  for (const o of bl) if (!o.gexp && o.batch && !o.mesh) { o.batch.remove(o); o.ghid = true; GIANT.stats.hidden = (GIANT.stats.hidden || 0) + 1; }
+  for (const o of bl) if (!o.gexp && o.batch && !o.mesh) { o.batch.remove(o); o.ghid = true; o.mdirty = false; GIANT.stats.hidden = (GIANT.stats.hidden || 0) + 1; }
 }
 function gShow(o) { if (!o.ghid) return; o.ghid = false; if (!o.gone) batchFor(o.spec).add(o); }
 function gExpose(n) { n.gexp = true; if (n.ghid) gShow(n); }
@@ -52,23 +52,24 @@ function gExpose(n) { n.gexp = true; if (n.ghid) gShow(n); }
 const gMoving = s => s.gq || s.gfall || s.gone || (s.glive && s.body.position.distanceTo(s.gpos) > G_MOVED);
 function gSupported(o) {
   if (o.gground) return true;
-  for (const s of o.gsup) if (!s.gone && ((gFrozen(s) && !s.gq) || (s.glive && !gMoving(s)))) return true;
+  for (const s of o.gsup || []) if (!s.gone && ((gFrozen(s) && !s.gq) || (s.glive && !gMoving(s)))) return true;
   return false;
 }
 // a block left the structure (moved away, removed): cut it out of the graph and re-check what it held up
 function gDetach(s) {
   if (!s.gdep) return;
   const deps = s.gdep; s.gdep = [];
-  for (const n of s.gnb) gExpose(n);
-  for (const d of deps) { const i = d.gsup.indexOf(s); if (i >= 0) d.gsup.splice(i, 1); if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
-  for (const u of s.gsup) { const i = u.gdep.indexOf(s); if (i >= 0) u.gdep.splice(i, 1); }
+  for (const n of s.gnb || []) gExpose(n);
+  // (blocks thrown as ballistic debris have left the graph: their lists are gone, so every look-up is guarded)
+  for (const d of deps) { if (!d.gsup) continue; const i = d.gsup.indexOf(s); if (i >= 0) d.gsup.splice(i, 1); if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
+  for (const u of s.gsup || []) { if (!u.gdep) continue; const i = u.gdep.indexOf(s); if (i >= 0) u.gdep.splice(i, 1); }
 }
 // queue a frozen block to wake. imp: a blast impulse to give it; falling: it lost its support, so everything it holds
 // is cut off too (decided now, so a severed tower comes down together rather than floor by floor)
 function gEnqueue(o, imp, falling) {
   if (o.gq || !gFrozen(o)) return;
   o.gq = true; o.gfall = !!falling;
-  if (falling) { GIANT.cut.push(o); GIANT.stats.cascaded++; for (const d of o.gdep) if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
+  if (falling) { GIANT.cut.push(o); GIANT.stats.cascaded++; for (const d of o.gdep || []) if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
   else GIANT.queue.push({ o, imp });
 }
 // blocks cut off from the ground this frame wake together, and each connected piece falls as one rigid section
@@ -147,7 +148,7 @@ function gFly(o, vx, vy, vz, w) {
   o.fly = { v: new V3(vx * k, vy * k, vz * k), w: w || [0, 0, 0], h: o.body.boundingRadius * .75 };
   GIANT.fly.push(o); GIANT.stats.flown = (GIANT.stats.flown || 0) + 1;
 }
-const _fq = new THREE.Quaternion(), _fe = new THREE.Quaternion();
+const _fq = new THREE.Quaternion(), _fe = new THREE.Quaternion(), _feu = new THREE.Euler();
 function gFlyTick(dt) {
   if (!GIANT.fly.length || dt <= 0) return;
   const keep = [];
@@ -155,7 +156,7 @@ function gFlyTick(dt) {
     if (o.gone) continue;
     const f = o.fly, p = o.body.position, q = o.body.quaternion;
     f.v.y += -20 * dt; p.x += f.v.x * dt; p.y += f.v.y * dt; p.z += f.v.z * dt;
-    _fq.set(q.x, q.y, q.z, q.w); _fe.setFromEuler(new THREE.Euler(f.w[0] * dt, f.w[1] * dt, f.w[2] * dt)); _fq.multiply(_fe); q.set(_fq.x, _fq.y, _fq.z, _fq.w);
+    _fq.set(q.x, q.y, q.z, q.w); _fe.setFromEuler(_feu.set(f.w[0] * dt, f.w[1] * dt, f.w[2] * dt)); _fq.multiply(_fe); q.set(_fq.x, _fq.y, _fq.z, _fq.w);
     o.body.velocity.copy(f.v); o.mdirty = true;
     const floor = rubbleAt(p.x, p.z);
     if (p.y - f.h <= floor && f.v.y < 0) {

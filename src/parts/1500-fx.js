@@ -83,7 +83,7 @@ function recordFrame() {
   rec.fno++;
   if (rec.fno % 2) return;                                       // ~30 fps
   const list = [];
-  for (const o of objs) if (!o.gone && (o.mdirty || (o.mesh && !o.body.isSleeping()))) list.push(o);
+  for (const o of objs) if ((o.mdirty || (o.mesh && !o.body.isSleeping())) && !o.gone && (o.batch || o.mesh || o.fly)) list.push(o);   // only what's drawn (hidden mega blocks are not)   // only what's drawn (hidden mega blocks are not)
   if (list.length) {
     const data = new Float32Array(list.length * 7);
     list.forEach((o, i) => {

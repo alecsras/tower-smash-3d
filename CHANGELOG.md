@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1 — Nukes on mega builds no longer crash
+
+- Fixed: a second nuke (or any later blast) on a mega build could stop the game. Blocks thrown as flying debris had left the support graph, and a later collapse tripped over them inside the frame loop. The look-ups are now guarded, and the frame loop itself survives any error: it's reported once and the next frame runs as usual.
+- Fixed: memory climbing until the browser killed the tab on mega builds with solid parts. Blocks hidden inside a solid mass kept a "needs redrawing" flag, so the replay recorder stored all of them 30 times a second (about 44,000 per snapshot on Monolith). Monolith's memory now stays flat after a nuke (about 190 MB instead of climbing past 640 MB).
+- Faster on 50,000-block builds: frozen blocks are skipped in the per-frame object loop and the toppled counter, and flying debris no longer allocates every frame. Main-thread time per frame during a Monolith nuke roughly halved.
+
 ## 0.19.0 — Mega builds
 
 - Builds of 10,000–50,000 blocks now play smoothly. In builds over 1,500 blocks ("sleeping giants"), standing blocks are frozen: they cost nothing until something can actually move them. Debris bounces off a frozen tower instead of waking it; only a blast strong enough to move a block, a hard hit, or losing everything that held it up sets a block loose.

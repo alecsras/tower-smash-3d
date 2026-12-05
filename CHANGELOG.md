@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.23.0 — New parts for the Bomb Lab
+
+Fourth part of Bomb Lab 2, and its first release: it includes 0.22.0, 0.21.0 and 0.20.0 below. Each part has a test for the one thing it is for.
+
+- **Fillers.** *Cutter* breaks far more than it throws; *Heaver* throws far more than it breaks. *Thermobaric* gets round cover: behind a concrete wall it reaches targets with at least half its strength (standard: 15%). *Thermite* has no blast: it burns straight down through one to four blocks (by charge) in three seconds and throws nothing.
+- **Casings.** *Notched steel*: many even fragments. *Tungsten*: fragments go through two blocks. *Plastic*: no fragments, blast +15%. *Penetrator nose*: the bomb punches through up to four blocks, and unlocks the Depth trigger (fire after one to four blocks, once clear of the last one), so a dropped bomb can go off under a roof.
+- **Shapes.** *Line* pushes left and right along the wall you face; *Plate* throws the whole blast forward as a wide front.
+- **Payloads.** *Mines*: four mines that wait for something to move past (they are not on the Detonate button). *Fire gel* sets what is close alight. *Hard foam* glues the blocks around it to each other. Cluster bomblets and bouncers are now small designed bombs, so their blasts are waves too and cover counts for them.
+- **Fragments** go through what their casing can break (steel and nose: glass, ice, crystal, wood; tungsten: brick too), plough through rubble, skip off stone or metal at a shallow angle, and otherwise bury themselves.
+
+Differs from the plan: a fragment's ability to go through a block depends on its casing and on still moving faster than 12 m/s, not on the square of its remaining speed (with that rule a tungsten fragment could never have gone through a second wooden block).
+
+## 0.22.0 — Stages, triggers and deliveries
+
+Third part of Bomb Lab 2. Not released on its own; it shipped with 0.23.0.
+
+- **Stages.** A bomb has one to three stages. Each stage has its own filler, shape, payload and charge (0.5 to 5 kg; 8 kg for the whole bomb). A "Door knocker" (a small shaped charge, then the main charge 0.4 s later) puts more than twice the blast into a room than the main charge alone against the unbroken wall.
+- **Triggers.** Stage 1: impact, timer (0.2–5 s), proximity (1.5–4 m), height (2–20 m) or remote. Later stages: timer or remote. A proximity bomb in flight goes off near any block; one lying in wait is a tripwire, set off by a block that moves past and not by the wall it sits on. Remote stages use the Detonate button; up to 8 bombs can wait at once.
+- **Failsafe.** A bomb in flight fires 8 s after launch. Once its first stage has fired, each later stage fires at most 8 s after the one before. A placed or stuck charge that has not fired yet waits as long as you like.
+- **Deliveries.** Placed, dropped, thrown, rocket (straight line, 60 m/s), mortar (steep arc onto the aimed point), sticky (rides the block it lands on) and carpet (three bombs in a line, a third of the charge each).
+- **Workbench.** The bomb is shown as its parts. Tap a part to open its choices in place and tap one to choose it: two taps a change. Charge and trigger settings have − and + buttons. The report lists what each stage did.
+- **Fragments cut, the blast pushes.** Fragments are now light. One goes through a block it can break (steel fragments: glass, ice, crystal, wood) and loses speed, skips off stone or metal at a shallow angle, and otherwise buries itself. Before, fragments weighed more than a stone block and hammered a wall's face back in against the blast.
+- **Craters.** A charge on the face of a thick solid throws the face blocks straight back out, and the layer under them after. On the Monolith a 5 kg surface charge leaves a shallow crater and nothing moves in the far half.
+
+Fixed while testing: a sticky bomb was as heavy as a thrown one and smashed the block it should have stuck to; rigid chunks of crater blocks wedged in the hole they came from.
+
+## 0.21.0 — A realistic blast for designed bombs
+
+Second part of Bomb Lab 2. Not released on its own; it shipped with 0.23.0. Stock weapons keep the old blast; nothing about them changes.
+
+A bomb you design now sends out a pressure wave instead of pushing everything in reach at once:
+
+- **It travels.** The front leaves the centre at 90 m/s and each block is hit when the front reaches it. In the lab's slow motion you can watch it cross.
+- **Cover.** Every block on the straight line from the charge lets only part of the wave through: glass 60%, wood 40%, brick 25%, stone 20%, concrete 15%, steel 8%, down to a floor of 3%. Measured: behind a three-thick brick wall the targets get 3% of the blast and move less than a quarter as fast as in the open. A wave reads the scene as it stood at detonation, so a wall it shatters has still soaked up the blast; the breach is there for the next stage.
+- **Enclosure.** Lines are cast 5 m from the charge. The share that meet a block multiplies the blast by up to 2.2 (the middle of the sealed Concrete bunker gets the full 2.2); sitting on the ground adds a further 1.3 and lifts what it hits.
+- **Mass.** The push on a block goes with the area it shows the blast, so its speed goes with area over mass, calibrated so a 1 m concrete cube moves as it does under the stock blast. Wood is thrown more than four times as fast as steel.
+- **Breaking** is by the pressure that reaches a block against the material's strength, not by distance and chance.
+- **On mega builds** frozen blocks get the same computed push through the existing wake-up and budget rules. A 5 kg charge on one face of the Monolith leaves the far half untouched, with or without a budget.
+
+In the lab: the report shows the enclosure multiplier and how many blocks were shielded, a placed charge shows its enclosure before you fire, and there are two new views beside the heatmap. **Pressure** tints a dot for every block by the pressure that reached it, with rings at 75, 50 and 25% of the blast's strength. **Cover** shows the blocks that were shielded.
+
+Chamber records start again, because the new blast makes old scores incomparable.
+
+Two details differ from the spec as first written, and the spec has been updated: enclosure lines are 5 m long, not 3 m (3 m could not see the walls of a room wider than 4 m), and cover is fixed for the length of one wave (letting broken blocks stop giving cover at once made a wall vanish layer by layer in a single blast).
+
+## 0.20.0 — My bombs: designs from the Bomb Lab are weapons
+
+First part of Bomb Lab 2 (spec: Tower Smash 3D — Bomb Lab 2 Spec).
+
+- **My bombs in the weapon tray.** Switch on "In my arsenal" for a design on the workbench and it becomes a weapon under a new My bombs tab, usable on any Free Play or mega build. Thrown and dropped designs fire like any weapon; placed ones wait for the Detonate button, so several can be set first. Press and hold one in the tray to open it on the workbench. Up to 12 in the tray, 24 saved. They are free, and they stay out of campaign levels and challenges.
+- **One bomb runtime.** The lab and the tray fire a design through the same code, so a bomb does in the field what it did in the chamber (a test compares the two).
+- **Designs are staged.** A design is now a body (casing, delivery) and a list of stages. Today's workbench edits one stage; "Second blast" is a timed second stage. Old designs are converted when they load. Up to 8 bombs can be armed at once; a ninth sets off the oldest. A stage left waiting after the first has fired goes off by itself after 8 seconds.
+- Saved designs are listed by name with what they are made of, and are updated as you edit them.
+
+(0.20.0 was not released on its own; it shipped with 0.23.0.)
+
 ## 0.19.4 — A nuke on Monolith no longer hangs the game
 
 Found while measuring 0.19.3 for the engine trial: a nuke-sized blast on the solid 50,653-block Monolith got through 0.2 seconds of simulation in three and a half minutes. 0.19.3 let very large cut-off pieces fall as real sections again, and two things went wrong with pieces that big jammed inside a solid build:

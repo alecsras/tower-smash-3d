@@ -1,7 +1,7 @@
 // ================= ARSENAL: 30 data-driven weapons + effects =================
 // Each weapon: { label, cat, price, emoji, desc, style:'throw'|'beam'|'strike', fire(ctx) }.
 // ctx = { vel, target, pw, o0, dir } — launch velocity, aimed point, charge 0..1, launch point, unit aim direction.
-const WCATS = [['all', 'All'], ['classic', 'Classic'], ['power', 'Power'], ['kinetic', 'Kinetic'], ['explosive', 'Explosive'], ['elemental', 'Elemental'], ['exotic', 'Exotic'], ['silly', 'Silly']];
+const WCATS = [['all', 'All'], ['mine', 'My bombs'], ['classic', 'Classic'], ['power', 'Power'], ['kinetic', 'Kinetic'], ['explosive', 'Explosive'], ['elemental', 'Elemental'], ['exotic', 'Exotic'], ['silly', 'Silly']];
 let wcat = 'all';
 const ARSENAL = {};
 let AFX = [], LATER = [];
@@ -74,10 +74,11 @@ function updateFX(dt) {
   for (const r of ringPool) if (r.live) { r.t += dt / .55; const k = Math.min(1, r.t), e = 1 - (1 - k) ** 3; r.mesh.scale.setScalar(.3 + e * r.R); r.mesh.material.opacity = (1 - k) * .75; if (k >= 1) { r.live = false; r.mesh.visible = false; } }
   for (const s of scorchPool) if (s.live) { const age = simTime - s.t0; if (age > 25) s.mesh.material.opacity = Math.max(0, 1 - (age - 25) / 5); if (age > 30) { s.live = false; s.mesh.visible = false; } }
 }
-function clearArsenal() { for (const f of AFX) if (f.kill) f.kill(); AFX = []; LATER = []; stuck.length = 0; updateDetonate(); for (const s of scorchPool) { s.live = false; s.mesh.visible = false; } }
+function clearArsenal() { for (const f of AFX) if (f.kill) f.kill(); AFX = []; LATER = []; stuck.length = 0; bombsClear(); updateDetonate(); for (const s of scorchPool) { s.live = false; s.mesh.visible = false; } }
 function updateArsenal(dt) {
   if (LATER.length) { const due = LATER.filter(l => simTime >= l.t); LATER = LATER.filter(l => simTime < l.t); due.forEach(l => l.tune ? withTune(l.tune, l.fn) : l.fn()); }
   if (AFX.length) AFX = AFX.filter(f => { const r = f._tune ? withTune(f._tune, () => f.upd(dt)) : f.upd(dt); if (r === false && f.kill) f.kill(); return r !== false; });
+  bombTick();
   updateFX(dt);
 }
 // colored burst on top of a normal explosion
@@ -402,10 +403,11 @@ def('ducks', { label: 'Duck Swarm', cat: 'silly', price: 60, emoji: '🦆', styl
 
 // C4 detonator button
 function updateDetonate() {
-  const n = stuck.filter(s => s.c4).length + objs.filter(o => o.c4 && !o.gone).length, b = $('detBtn'); if (!b) return;
+  const n = stuck.filter(s => s.c4).length + objs.filter(o => o.c4 && !o.gone).length + (lab ? 0 : bombsWaiting()), b = $('detBtn'); if (!b) return;   // (the lab has its own Detonate button)
   b.style.display = n && mode === 'throw' ? 'block' : 'none'; b.textContent = `💥 Detonate ${n}`;
 }
 function detonateC4() {
+  if (!lab) bombDetonateNext();   // designed bombs waiting on a remote stage
   const list = stuck.filter(s => s.c4); list.forEach((s, i) => later(i * .09, () => { s.kill(); explodeAt(s.pos(), 1.3); }));
   for (const s of list) stuck.splice(stuck.indexOf(s), 1);
   objs.filter(o => o.c4 && !o.gone).forEach((o, i) => later(.05 + i * .09, () => { if (!o.gone) { const c = o.body.position.clone(); removeObj(o); explodeAt(c, 1.3); } }));

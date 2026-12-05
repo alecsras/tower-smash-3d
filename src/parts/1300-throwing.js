@@ -89,7 +89,7 @@ function updateAim() {
     if (i > 1 && i % 2 === 0) { trajPos[n * 3] = p.x; trajPos[n * 3 + 1] = p.y; trajPos[n * 3 + 2] = p.z; n++; }
     if (reach && p.distanceTo(aim.target.p) < .4) break;
   }
-  trajGeo.setDrawRange(0, n); trajGeo.attributes.position.needsUpdate = true; traj.visible = !lab || lab.d.delivery === 'thrown';
+  trajGeo.setDrawRange(0, n); trajGeo.attributes.position.needsUpdate = true; { const ld = lab ? lab.d : labOf(curProj); traj.visible = !ld || ld.delivery === 'thrown'; }   // a designed bomb shows an arc only when it is thrown
   // target marker
   const t = aim.target; marker.visible = true;
   marker.position.copy(t.p).addScaledVector(t.n || new THREE.Vector3(0, 1, 0), .04);

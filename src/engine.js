@@ -45,6 +45,9 @@ export function createEngine(RAPIER) {
   // on them and bounces off without waking whole towers; only a real impact (or the game) frees one. The game owns
   // the structure (what holds what up) and is told about every block that comes loose.
   const pinned = new Set(), autoCcd = new Set(); let unpinnedOut = [], freedOut = [];
+  // bodies made since the last step. Rapier works out a new body's mass during the step, so an impulse given before
+  // then does nothing; impF (below) works the mass out first.
+  const fresh = new Set();
   const PIN_HIT_V = 2.2, PIN_DV = 3;
   // live-body budget from the game, counted in moving bodies (a falling section is one): past it, hits stop freeing
   // pinned blocks and breaking sections
@@ -85,7 +88,7 @@ export function createEngine(RAPIER) {
     if (d.gs != null) b.setGravityScale(d.gs);
     if (d.lockRot) b.lockRotations();
     const rb = world.createRigidBody(b), col = world.createCollider(collider(d), rb);
-    bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [v[0], v[1], v[2]]);
+    bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [v[0], v[1], v[2]]); fresh.add(id);
     if (pin) pinned.add(id); else if (d.creep !== false) still.set(id, 0);
     return rb;
   }
@@ -190,6 +193,7 @@ export function createEngine(RAPIER) {
     lv(id, x, y, z) { if (!pushable(id)) return; solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setLinvel({ x, y, z }, true); } },
     av(id, x, y, z) { if (!pushable(id)) return; solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.setAngvel({ x, y, z }, true); } },
     imp(id, x, y, z) { if (!pushable(id)) return; solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulse({ x, y, z }, true); } },
+    impF(id, x, y, z) { if (!pushable(id)) return; solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); if (fresh.delete(id)) rb.recomputeMassPropertiesFromColliders(); rb.applyImpulse({ x, y, z }, true); } },   // an impulse that also works on a body added this very step
     impAt(id, x, y, z, px, py, pz) { if (!pushable(id)) return; solo(id); const rb = bodies.get(id); if (rb) { unfreeze(id); rb.applyImpulseAtPoint({ x, y, z }, { x: px, y: py, z: pz }, true); } },
     iters(n) { itersN = n; world.numSolverIterations = n; },
     // the pad was cleared: start a fresh world instead of taking tens of thousands of bodies out one at a time
@@ -282,7 +286,7 @@ export function createEngine(RAPIER) {
   function stepOnce(dt, hits) {
     world.timestep = dt;
     room = budget - active;
-    stepWorld();
+    stepWorld(); fresh.clear();
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;

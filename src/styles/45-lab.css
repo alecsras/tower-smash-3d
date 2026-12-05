@@ -47,3 +47,27 @@ body.doodle .wbpart.on{background:var(--hl)!important}
 body.doodle #labWB{background-color:var(--cream);background-image:linear-gradient(rgba(120,160,210,.16) 1px, transparent 1px);background-size:100% 30px}
 .labrow .btn.ic{width:48px;min-width:48px;padding:0;justify-content:center}
 .labrow .det{min-width:0}
+/* Bomb Lab 2: the design open on the workbench is marked in the saved list */
+#labWB .gditem.on{outline:2px solid var(--ink,#18263f)}
+#labWB .gditem small{overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0}
+#labWB .wbsv{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#labWB .wbsv b,#labWB .wbsv small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Bomb Lab 2 workbench: a body row and one card per stage; chips open their choices in place */
+.wbname{display:flex;gap:10px;align-items:center}.wbname .gdname{flex:1;margin:2px 0 8px}
+#wbKg{flex:none;font:900 13px/1 var(--font);background:#fff;border:2px solid var(--line);border-radius:999px;padding:8px 10px;margin-bottom:6px;white-space:nowrap}
+.wbrow{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.wbchip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;background:#fff;border:2px solid var(--line);border-radius:999px;font:800 13px/1.1 var(--font);color:var(--ink);cursor:pointer;touch-action:manipulation}
+.wbchip em{font-style:normal;font-size:18px;line-height:1}.wbchip.on{border-color:var(--orange);background:#fff4ea}
+.wbstage{background:rgba(255,255,255,.55);border:2px solid var(--line);border-radius:var(--r16);padding:8px 10px 4px;margin:8px 0}
+.wbsh{display:flex;align-items:center;gap:8px;margin-bottom:6px}.wbsh b{font:900 14px/1 var(--font)}.wbsh small{flex:1;font:700 12px/1.2 var(--font);color:var(--muted)}
+.wbstep{display:inline-flex;align-items:center;gap:2px;background:#fff;border:2px solid var(--line);border-radius:999px;padding:2px}
+.wbstep b{min-width:64px;text-align:center;font:900 13px/1 var(--font)}
+.wbstep button{width:40px;height:40px;border:0;border-radius:50%;background:#f1ebdd;font:900 20px/1 var(--font);color:var(--ink);cursor:pointer;touch-action:manipulation}
+.wbstep button:disabled{opacity:.35}
+.wbpick{margin:2px 0 8px}
+#wbAdd{margin:2px 0 8px}
+.lrstages{display:flex;flex-direction:column;gap:4px;margin:8px 0 2px}
+.lrstages div{display:grid;grid-template-columns:64px 44px 1fr 40px;align-items:center;gap:8px;font:800 12px/1 var(--font)}
+.lrstages small{color:var(--muted)}.lrstages span{text-align:right}
+.lrstages i{display:block;height:8px;border-radius:5px;background:linear-gradient(90deg,var(--orange) var(--w),#e6dfd0 var(--w))}
+body.doodle .wbchip, body.doodle .wbstage, body.doodle .wbstep, body.doodle #wbKg{border:2px solid var(--line)!important}

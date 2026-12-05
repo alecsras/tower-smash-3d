@@ -75,7 +75,7 @@ function iconFor(key, forMode) {
       nuke: () => { x.fillStyle = '#f2c81e'; x.beginPath(); x.arc(0, 0, 22, 0, 7); x.fill(); x.fillStyle = '#111'; for (let k = 0; k < 3; k++) { const a0 = k * 2.094 - 1.57 - .5; x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, 17, a0, a0 + 1); x.closePath(); x.fill(); } x.fillStyle = '#f2c81e'; x.beginPath(); x.arc(0, 0, 5, 0, 7); x.fill(); x.fillStyle = '#111'; x.beginPath(); x.arc(0, 0, 3, 0, 7); x.fill(); },
       bomb: () => { x.fillStyle = '#1a1a1a'; x.beginPath(); x.arc(0, 4, 19, 0, 7); x.fill(); x.fillStyle = '#444'; x.fillRect(-5, -18, 10, 6); x.strokeStyle = '#c9a46a'; x.lineWidth = 2.5; x.beginPath(); x.moveTo(0, -18); x.quadraticCurveTo(5, -26, 10, -24); x.stroke(); x.fillStyle = '#ffcf3f'; x.beginPath(); x.arc(11, -25, 4, 0, 7); x.fill(); }
     };
-    if (draw[key]) draw[key](); else { x.font = '40px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(PROJ[key].emoji || '💥', 0, 3); }
+    if (labOf(key)) labIcon(x, labOf(key)); else if (draw[key]) draw[key](); else { x.font = '40px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(PROJ[key].emoji || '💥', 0, 3); }
   }
   return c;
 }
@@ -97,7 +97,7 @@ function buildUI() {
     b.appendChild(iconFor(key)); const l = document.createElement('span'); l.textContent = locked ? `🔒 ${PRICES[key]}` : list[key].label + (am ? ` ×${amN}` : ''); b.appendChild(l);
     if (mode === 'throw' && dialsActive() && dxWeaponTuned(key)) b.classList.add('tuned');
     if (mode === 'throw' && !locked) { let hold = 0, held = false;
-      b.addEventListener('pointerdown', () => { held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; haptic(15); openWeaponTune(key); }, 420); });
+      b.addEventListener('pointerdown', () => { held = false; clearTimeout(hold); hold = setTimeout(() => { held = true; haptic(15); if (labOf(key)) labEdit(key.slice(4)); else openWeaponTune(key); }, 420); });   // (a bomb you designed opens on the workbench)
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => clearTimeout(hold));
       b.addEventListener('click', e => { if (held) { e.stopImmediatePropagation(); e.preventDefault(); held = false; } }, true);
       b.addEventListener('contextmenu', e => e.preventDefault()); }
@@ -108,6 +108,10 @@ function buildUI() {
       buildUI();
     };
     tray.appendChild(b);
+  }
+  if (mode === 'throw' && !chal && wcat === 'mine') {   // My bombs: a way in when it is empty, and a way back to the workbench when it is not
+    const b = document.createElement('button'); b.className = 'item'; b.id = 'trayLab'; b.innerHTML = `${ico('FlaskConical', 's28')}<span>${keys.length ? 'Bomb Lab' : 'Design a bomb'}</span>`;
+    b.onclick = () => { wbFrom = 'game'; openWorkbench(); }; tray.appendChild(b);
   }
   tray.scrollLeft = keepScroll;
   if (mode === 'throw') { const hideSize = (!!chal && !chal.pool) || PROJ[curProj].special; $('sizebar').style.display = hideSize ? 'none' : 'flex'; [...$('sizebar').children].forEach((c, j) => c.classList.toggle('on', j === curSize)); }

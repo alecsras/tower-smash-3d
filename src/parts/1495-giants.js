@@ -138,7 +138,7 @@ function gWakeNow(o, imp) {
   o.glive = true; if (o.ghid) gShow(o);
   if (o.dormant) { unDormant(o); o.body.attach(false, false); } else if (o.body.pinned) P.unpin(o.body); else o.body.wakeUp();
   o.gpos = o.body.position.clone(); GIANT.stats.woken++;
-  if (imp) { o.body.applyImpulse(imp.v); if (imp.w) o.body.setAngularVelocity(imp.w[0], imp.w[1], imp.w[2]); }
+  if (imp) { o.body.applyImpulse(imp.v, null, imp.fresh); if (imp.w) o.body.setAngularVelocity(imp.w[0], imp.w[1], imp.w[2]); }
   if (o.gfall) { o.gmoved = true; gDetach(o); } else GIANT.watch.add(o);
   for (const n of o.gnb || []) gExpose(n);
 }
@@ -286,7 +286,7 @@ function gRetire() {
   }
 }
 // a blast asks whether (and how) to move frozen block q. Returns true when the blast should treat q normally now.
-function gBlast(q, vx, vy, vz, w) {
+function gBlast(q, vx, vy, vz, w, fresh) {   // fresh: the caller's impulses reach blocks added this step (designed bombs)
   const dv = Math.hypot(vx, vy, vz) / q.body.mass, rubble = !q.gsup;   // rubble = landed debris, no longer part of the structure
   if (dv < G_DV || (!rubble && !q.gexp && dv < G_DV_BURIED)) { GIANT.stats.skipped++; return false; }   // too weak, or shielded by the blocks around it
   // past the body budget, the extra blocks a blast throws fly as ballistic debris instead of joining the physics
@@ -306,5 +306,5 @@ function gBlast(q, vx, vy, vz, w) {
   }
   if (rubble) { GIANT.blast++; return true; }
   if (GIANT.blast < GIANT.blastBudget) { GIANT.blast++; gWakeNow(q, null); GIANT.thrown.push(q); return true; }
-  gEnqueue(q, { v: new V3(vx, vy, vz), w }, false); return false;
+  gEnqueue(q, { v: new V3(vx, vy, vz), w, fresh }, false); return false;
 }

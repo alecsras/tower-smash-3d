@@ -9,8 +9,9 @@ export async function playerRun(page) {
   await page.evaluate(() => { const g = window.__game; g.SAVE.onboarded = true; g.SAVE.trained = true; localStorage.removeItem('ts_lab'); g.goHome(); });
   await page.locator('.tile', { hasText: 'Bomb Lab' }).click();
   await expect(page.locator('#labWB')).toHaveClass(/open/);
-  await page.locator('.wbpart', { hasText: 'Shaped cone' }).click();
-  await page.locator('.wbpart', { hasText: 'Incendiary' }).click();
+  // each chip opens its choices in place: one tap to open, one to choose
+  await page.locator('.wbstage[data-i="0"] .wbchip[data-k="shape"]').click(); await page.locator('.wbpick .wbpart', { hasText: 'Shaped cone' }).click();
+  await page.locator('.wbstage[data-i="0"] .wbchip[data-k="filler"]').click(); await page.locator('.wbpick .wbpart', { hasText: 'Incendiary' }).click();
   await page.locator('#labWB .gdname').fill('Test Rocket');
   await page.locator('#wbGo').click();
   await expect(page.locator('#labWB')).not.toHaveClass(/open/);
@@ -34,6 +35,6 @@ export async function playerRun(page) {
   await page.waitForFunction(() => window.__game.lab.phase === 'aim' && !document.querySelector('#labRep').classList.contains('open'));
   // design and record persist across a reload
   await page.reload(); await page.waitForFunction(() => window.__game && !document.getElementById('boot'));
-  expect(await page.evaluate(() => [window.__game.LABS.cur.name, window.__game.LABS.cur.shape, !!window.__game.LABS.best.bunker])).toEqual(['Test Rocket', 'cone', true]);
+  expect(await page.evaluate(() => [window.__game.LABS.cur.name, window.__game.LABS.cur.stages[0].shape, !!window.__game.LABS.best.bunker])).toEqual(['Test Rocket', 'cone', true]);
   expect(errors).toEqual([]);
 }

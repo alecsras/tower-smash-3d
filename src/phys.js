@@ -85,9 +85,10 @@ export async function makePhysics({ src, worker: wantWorker }) {
     sleep() { if (this.inWorld) cmds.push(['sleep', this.id]); this._sleep = true; this.velocity.set(0, 0, 0); this.angularVelocity.set(0, 0, 0); }
     setVelocity(x, y, z) { this.velocity.set(x, y, z); if (this.inWorld) cmds.push(['lv', this.id, x, y, z]); }
     setAngularVelocity(x, y, z) { this.angularVelocity.set(x, y, z); if (this.inWorld) cmds.push(['av', this.id, x, y, z]); }
-    applyImpulse(imp, rel) {
+    applyImpulse(imp, rel, fresh) {   // fresh: the body may have joined the world this very step (see impF in the engine)
       if (!this.inWorld) return;
-      if (rel) { const r = this.quaternion.vmult(rel), p = this.position; cmds.push(['impAt', this.id, imp.x, imp.y, imp.z, p.x + r.x, p.y + r.y, p.z + r.z]); }
+      if (fresh && !rel) cmds.push(['impF', this.id, imp.x, imp.y, imp.z]);
+      else if (rel) { const r = this.quaternion.vmult(rel), p = this.position; cmds.push(['impAt', this.id, imp.x, imp.y, imp.z, p.x + r.x, p.y + r.y, p.z + r.z]); }
       else cmds.push(['imp', this.id, imp.x, imp.y, imp.z]);
       this._sleep = false;
     }

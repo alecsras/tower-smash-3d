@@ -22,6 +22,7 @@ export function createEngine(RAPIER) {
     // notice contacts up to 6 mm away, so a block resting a hair above another never free-falls onto it
     world.integrationParameters.normalizedPredictionDistance = .006;
     queue = new RAPIER.EventQueue(true);
+    try { if (typeof self !== 'undefined' && self.TS_PROF && 'profilerEnabled' in world) world.profilerEnabled = true; } catch (e) {}   // Rapier's own timers, for measuring
     ground = world.createCollider(RAPIER.ColliderDesc.cuboid(600, .5, 600).setTranslation(0, -.5, 0).setFriction(.6));
     anchor = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());   // the ground end of anchor bonds
   }
@@ -66,6 +67,7 @@ export function createEngine(RAPIER) {
   }
   const joints = new Map(), jointsOf = new Map();
   let quake = null, active = 0, poseN = 0, activeGroups = 0; const brk = [], retire = [];
+  const prof = [0, 0, 0, 0, 0, 0, 0, 0];   // ms in broad phase, narrow phase, solver, CCD, whole step (Rapier's own timers, when it has them)
 
   function collider(d) {
     let c;
@@ -101,6 +103,13 @@ export function createEngine(RAPIER) {
     const t = g.rb.translation(), r = g.rb.rotation(), v = g.rb.linvel(), w = g.rb.angvel(), o = qrot(r, m.lp[0], m.lp[1], m.lp[2]);
     return { p: [t.x + o[0], t.y + o[1], t.z + o[2]], q: qmul(r, m.lq), v: [v.x + w.y * o[2] - w.z * o[1], v.y + w.z * o[0] - w.x * o[2], v.z + w.x * o[1] - w.y * o[0]], w: [w.x, w.y, w.z] };
   }
+  // Where Rapier has a voxels shape (0.17+), the section's unit cubes that sit square on one grid share ONE voxels
+  // collider instead of a cuboid each (a mega build is almost all such cubes). Anything else in the section (odd
+  // shapes, blocks knocked askew) keeps its own collider on the same body.
+  const VOX = typeof RAPIER.ColliderDesc.voxels === 'function', voxOf = new Map();   // voxOf: voxels collider handle -> section
+  const vkey = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  const VOX_MIN = (typeof self !== 'undefined' && self.TS_VOX_MIN) || 1500;
+  const squareOn = q => { const a = qrot(q, 1, 0, 0), b = qrot(q, 0, 1, 0), ax = v => Math.max(Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])) > .9995; return ax(a) && ax(b); };
   function makeGroup(gid, ids) {
     const list = ids.filter(id => bodies.has(id) && !memberOf.has(id) && !jointsOf.has(id) && !pinned.has(id));
     if (list.length < 2) return;
@@ -109,39 +118,76 @@ export function createEngine(RAPIER) {
     const n = list.length; cx /= n; cy /= n; cz /= n;
     const d0 = descOf.get(list[0]) || {};
     const rb = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(cx, cy, cz).setLinvel(vx / n, vy / n, vz / n).setLinearDamping(d0.ld || .01).setAngularDamping(d0.ad || .05).setCanSleep(true));
-    const g = { rb, m: new Map() };
+    const g = { rb, m: new Map(), vcol: null, grid: null, org: null };
+    // the grid: set by the first unit cube that sits square; the others join if they are a whole number of metres from it
+    // (only for big sections: against many loose blocks a voxels collider costs more in the narrow phase than cuboids do)
+    const useVox = VOX && list.length >= VOX_MIN;
+    let org = null; const vox = [], cells = []; let fr = 0, re = 0, ma = 0;
     for (const id of list) {
       const b = bodies.get(id), t = b.translation(), q = b.rotation(), d = descOf.get(id);
       byRb.delete(b.handle); for (let i = 0; i < b.numColliders(); i++) byCol.delete(b.collider(i).handle);
       frozen.delete(id); dependents.delete(id); still.delete(id); autoCcd.delete(id);
       world.removeRigidBody(b); bodies.delete(id);
-      const lp = [t.x - cx, t.y - cy, t.z - cz], lq = { x: q.x, y: q.y, z: q.z, w: q.w };
-      const col = world.createCollider(collider(d).setTranslation(lp[0], lp[1], lp[2]).setRotation(lq), rb);
-      byCol.set(col.handle, id); memberOf.set(id, gid); g.m.set(id, { col, lp, lq });
+      const lp = [t.x - cx, t.y - cy, t.z - cz], lq = { x: q.x, y: q.y, z: q.z, w: q.w }, m = { col: null, lp, lq, vox: null };
+      if (useVox && d.kind === 'box' && d.hx === .5 && d.hy === .5 && d.hz === .5 && squareOn(lq)) {
+        if (!org) org = [lp[0], lp[1], lp[2]];
+        const fx = lp[0] - org[0], fy = lp[1] - org[1], fz = lp[2] - org[2], ix = Math.round(fx), iy = Math.round(fy), iz = Math.round(fz);
+        if (Math.abs(fx - ix) < .02 && Math.abs(fy - iy) < .02 && Math.abs(fz - iz) < .02 && Math.abs(ix) < 500 && Math.abs(iy) < 500 && Math.abs(iz) < 500) {
+          m.vox = [ix, iy, iz]; vox.push(ix, iy, iz); cells.push(id); fr += d.fric; re += d.rest; ma += d.mass; }
+      }
+      if (!m.vox) { m.col = world.createCollider(collider(d).setTranslation(lp[0], lp[1], lp[2]).setRotation(lq), rb); byCol.set(m.col.handle, id); }
+      memberOf.set(id, gid); g.m.set(id, m);
+    }
+    if (cells.length) {
+      const k = cells.length;   // voxel (i,j,k) fills [i, i+1] on each axis, so the collider sits half a block behind the grid origin
+      const c = RAPIER.ColliderDesc.voxels(Int32Array.from(vox), { x: 1, y: 1, z: 1 }).setTranslation(org[0] - .5, org[1] - .5, org[2] - .5)
+        .setFriction(fr / k).setRestitution(re / k).setDensity(ma / k).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+      g.vcol = world.createCollider(c, rb); g.org = org; g.grid = new Map(); voxOf.set(g.vcol.handle, g);
+      for (let i = 0; i < k; i++) g.grid.set(vkey(vox[i * 3], vox[i * 3 + 1], vox[i * 3 + 2]), cells[i]);
     }
     byRb.set(rb.handle, -gid); groups.set(gid, g);
   }
+  // which block of a voxel section is at (or nearest to) a point in the world: hits are reported per block
+  function voxMember(g, wx, wy, wz) {
+    const t = g.rb.translation(), r = g.rb.rotation(), l = qrot({ x: -r.x, y: -r.y, z: -r.z, w: r.w }, wx - t.x, wy - t.y, wz - t.z);
+    const ix = Math.round(l[0] - g.org[0]), iy = Math.round(l[1] - g.org[1]), iz = Math.round(l[2] - g.org[2]);
+    let best, bd = 1e9;
+    for (let R = 0; R <= 3 && best === undefined; R++)
+      for (let x = ix - R; x <= ix + R; x++) for (let y = iy - R; y <= iy + R; y++) for (let z = iz - R; z <= iz + R; z++) {
+        if (R && Math.max(Math.abs(x - ix), Math.abs(y - iy), Math.abs(z - iz)) < R) continue;
+        const id = g.grid.get(vkey(x, y, z)); if (id === undefined) continue;
+        const d = (x - l[0] + g.org[0]) ** 2 + (y - l[1] + g.org[1]) ** 2 + (z - l[2] + g.org[2]) ** 2; if (d < bd) { bd = d; best = id; } }
+    if (best === undefined) for (const [id, m] of g.m) { if (!m.vox) continue; const d = (m.vox[0] - l[0] + g.org[0]) ** 2 + (m.vox[1] - l[1] + g.org[1]) ** 2 + (m.vox[2] - l[2] + g.org[2]) ** 2; if (d < bd) { bd = d; best = id; } }
+    return best === undefined ? -1 : best;
+  }
+  // a block leaves the section's voxels collider (or gives up its own collider)
+  function dropMember(g, m) {
+    if (m.vox) { g.vcol.setVoxel(m.vox[0], m.vox[1], m.vox[2], false); g.grid.delete(vkey(m.vox[0], m.vox[1], m.vox[2])); g.dirty = true;
+      if (!g.grid.size) { voxOf.delete(g.vcol.handle); world.removeCollider(g.vcol, true); g.vcol = null; g.dirty = false; } }
+    else { byCol.delete(m.col.handle); world.removeCollider(m.col, true); }
+  }
+  const dropGroup = (gid, g) => { if (g.vcol) voxOf.delete(g.vcol.handle); byRb.delete(g.rb.handle); world.removeRigidBody(g.rb); groups.delete(gid); };
   // free blocks from their falling section as normal bodies, moving exactly as they were
   function breakOff(gid, ids) {
     const g = groups.get(gid); if (!g) return;
     for (const id of ids) {
       const m = g.m.get(id); if (!m) continue;
       const s = memberPose(g, m);
-      byCol.delete(m.col.handle); world.removeCollider(m.col, true); g.m.delete(id); memberOf.delete(id); freedOut.push(id);
+      dropMember(g, m); g.m.delete(id); memberOf.delete(id); freedOut.push(id);
       make(id, descOf.get(id), s.p, s.q, s.v, s.w, false, false);
     }
     if (g.m.size < 2) {
-      for (const [id, m] of [...g.m]) { const s = memberPose(g, m); byCol.delete(m.col.handle); memberOf.delete(id); freedOut.push(id); make(id, descOf.get(id), s.p, s.q, s.v, s.w, false, false); }
-      byRb.delete(g.rb.handle); world.removeRigidBody(g.rb); groups.delete(gid);
-    }
+      for (const [id, m] of [...g.m]) { const s = memberPose(g, m); if (m.col) byCol.delete(m.col.handle); memberOf.delete(id); freedOut.push(id); make(id, descOf.get(id), s.p, s.q, s.v, s.w, false, false); }
+      dropGroup(gid, g);
+    } else if (g.dirty) { g.dirty = false; g.rb.recomputeMassPropertiesFromColliders(); }   // (voxels left: the section got lighter)
   }
   // a section that has come to rest (crawling for 0.8 s) stops being one big body: its blocks pin where they lie.
   // Otherwise a fallen tower lying on rubble keeps thousands of colliders in play for as long as anything under it jitters.
   const pinnedOut = [];
   function pinGroup(gid) {
     const g = groups.get(gid); if (!g) return;
-    const list = []; for (const [id, m] of g.m) { list.push([id, memberPose(g, m)]); byCol.delete(m.col.handle); memberOf.delete(id); }
-    byRb.delete(g.rb.handle); world.removeRigidBody(g.rb); groups.delete(gid);
+    const list = []; for (const [id, m] of g.m) { list.push([id, memberPose(g, m)]); if (m.col) byCol.delete(m.col.handle); memberOf.delete(id); }
+    dropGroup(gid, g);
     const Z = [0, 0, 0];
     for (const [id, s] of list) { make(id, descOf.get(id), s.p, s.q, Z, Z, true, false); pinnedOut.push(id); }
   }
@@ -196,7 +242,7 @@ export function createEngine(RAPIER) {
     // (which kept the physics busy for seconds after Rebuild on a 50,000-block build)
     reset() {
       try { world.free(); queue.free(); } catch (e) {}
-      for (const m of [bodies, byRb, byCol, vel, still, frozen, dependents, pinned, autoCcd, joints, jointsOf, descOf, groups, memberOf]) m.clear();
+      for (const m of [bodies, byRb, byCol, vel, still, frozen, dependents, pinned, autoCcd, joints, jointsOf, descOf, groups, memberOf, voxOf]) m.clear();
       brk.length = 0; retire.length = 0; quake = null; active = 0; poseN = 0; activeGroups = 0; over = false; room = 1e9; stepCount = 0;
       newWorld();
     },
@@ -254,7 +300,8 @@ export function createEngine(RAPIER) {
   // Rapier's world.step() also rebuilds its scene-query tree over EVERY collider after each step. This engine never
   // makes scene queries (no ray casts), so it steps the physics pipeline alone: with thousands of pinned blocks in the
   // world that rebuild cost more than the physics itself. Falls back to world.step() if the internals ever change.
-  const direct = !!(world.physicsPipeline && world.physicsPipeline.step && world.islands && world.broadPhase && world.narrowPhase && world.ccdSolver);
+  // (Only Rapier builds that still have a separate query pipeline need this; later ones answer queries from the broad phase.)
+  const direct = !!(world.queryPipeline && world.physicsPipeline && world.physicsPipeline.step && world.islands && world.broadPhase && world.narrowPhase && world.ccdSolver);
   const stepWorld = direct   // (reads `world` and `queue` afresh each call: reset() replaces them)
     ? () => world.physicsPipeline.step(world.gravity, world.integrationParameters, world.islands, world.broadPhase, world.narrowPhase, world.bodies, world.colliders, world.impulseJoints, world.multibodyJoints, world.ccdSolver, queue, undefined)
     : () => world.step(queue);
@@ -283,10 +330,22 @@ export function createEngine(RAPIER) {
     world.timestep = dt;
     room = budget - active;
     stepWorld();
+    if (world.profilerEnabled) { prof[0] += world.timingBroadPhase(); prof[1] += world.timingNarrowPhase(); prof[2] += world.timingSolver(); prof[3] += world.timingCcd(); prof[4] += world.timingStep(); prof[5] += world.timingIslandConstruction(); prof[6] += world.timingUserChanges(); prof[7] += world.timingCollisionDetection(); }
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
       if (!started) return;
-      const a = byCol.has(h1) ? byCol.get(h1) : -1, b = byCol.has(h2) ? byCol.get(h2) : -1;
+      let a = byCol.has(h1) ? byCol.get(h1) : -1, b = byCol.has(h2) ? byCol.get(h2) : -1;
+      // one side is a section's voxels collider: the block that was hit is the one nearest the other thing
+      // (or, against the ground or another section, nearest the contact point)
+      const ga = voxOf.get(h1), gb = voxOf.get(h2);
+      if (ga || gb) {
+        let px, py, pz, got = false; const o = ga && gb ? -1 : ga ? b : a, ob = o >= 0 && bodies.get(o);
+        if (ob) { const t = ob.translation(); px = t.x; py = t.y; pz = t.z; got = true; }
+        else { const c1 = world.getCollider(h1), c2 = world.getCollider(h2);
+          if (c1 && c2) world.contactPair(c1, c2, (mf, flipped) => { if (got || !mf.numSolverContacts()) return; const p = mf.solverContactPoint(0); if (p) { px = p.x; py = p.y; pz = p.z; got = true; } }); }
+        if (!got) { const t = (ga || gb).rb.translation(); px = t.x; py = t.y - 1e3; pz = t.z; }   // no contact point to be had: the lowest block
+        if (ga) a = voxMember(ga, px, py, pz); if (gb) b = voxMember(gb, px, py, pz);
+      }
       const va = a >= 0 ? vel.get(a) : null, vb = b >= 0 ? vel.get(b) : null;
       const sp = Math.hypot((va ? va[0] : 0) - (vb ? vb[0] : 0), (va ? va[1] : 0) - (vb ? vb[1] : 0), (va ? va[2] : 0) - (vb ? vb[2] : 0));
       if (sp > HIT_V) { if (frozen.has(a)) unfreeze(a); if (frozen.has(b)) unfreeze(b); }
@@ -313,6 +372,15 @@ export function createEngine(RAPIER) {
         const g = groups.get(-id); if (!g) return;
         const v = rb.linvel(), v2 = v.x * v.x + v.y * v.y + v.z * v.z;
         if (v2 > VMAX2) { const k = Math.sqrt(VMAX2 / v2); rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); }
+        // A voxels collider reports one "contact started" per thing it touches, not one per block, so a big piece
+        // landing would stay whole. Instead: when the section is jolted (its speed changes by 1.5 m/s in one step), the
+        // blocks at its contact points break off, as they do for sections made of separate colliders.
+        if (g.vcol && !over && room > 0) {
+          const pv = g.pv; if (pv) { const jolt = Math.hypot(v.x - pv[0], v.y - pv[1], v.z - pv[2]), sp = Math.hypot(pv[0], pv[1], pv[2]);
+            if (jolt > 1.5 && sp > GROUP_BREAK_V) { let n = 0;
+              world.contactPairsWith(g.vcol, c2 => { if (n >= 48) return; world.contactPair(g.vcol, c2, mf => { const k = mf.numSolverContacts(); for (let i = 0; i < k && n < 48; i++) { const p = mf.solverContactPoint(i); if (p) { const mid = voxMember(g, p.x, p.y, p.z); if (mid >= 0) { brk.push(mid, sp); n++; } } } }); }); } }
+          g.pv = [v.x, v.y, v.z];
+        }
         for (const mid of g.m.keys()) { const c = vel.get(mid); if (c) { c[0] = v.x; c[1] = v.y; c[2] = v.z; } }
         let w = rb.angvel(); const gw2 = w.x * w.x + w.y * w.y + w.z * w.z; if (gw2 > 400) { const k = Math.sqrt(400 / gw2); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true); w = rb.angvel(); }   // (a whole section: 20 rad/s at most)
         g.still = v2 < .0225 && w.x * w.x + w.y * w.y + w.z * w.z < .09 ? (g.still || 0) + dt : 0;
@@ -336,6 +404,7 @@ export function createEngine(RAPIER) {
       if (!still.has(id)) return;
       still.set(id, v2 < sV2 && w.x * w.x + w.y * w.y + w.z * w.z < sW2 ? still.get(id) + dt : 0);
     });
+    if (brk.length) { for (let i = 0; i < brk.length; i += 2) breakNear(brk[i], brk[i + 1]); brk.length = 0; }   // (voxel sections jolted this step)
     if (retire.length) {
       for (const gid of retire) { const g = groups.get(gid); if (!g) continue;
         // never pin a block that is pressed into the ground: leave the section live so the solver can push it back out
@@ -369,7 +438,7 @@ export function createEngine(RAPIER) {
       poses[k++] = id; poses[k++] = t.x; poses[k++] = t.y; poses[k++] = t.z; poses[k++] = r.x; poses[k++] = r.y; poses[k++] = r.z; poses[k++] = r.w;
       poses[k++] = v.x; poses[k++] = v.y; poses[k++] = v.z; poses[k++] = w.x; poses[k++] = w.y; poses[k++] = w.z;
     });
-    return { poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps, ms, bodies: bodies.size, frozen: frozen.size, pinned: pinned.size, groups: groups.size, ag: activeGroups, unpinned: unpinnedOut.length ? Int32Array.from(unpinnedOut) : null, freed: freedOut.length ? Int32Array.from(freedOut) : null, pinnedNew: pinnedOut.length ? Int32Array.from(pinnedOut) : null, colliders: poseN };
+    return { poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps, ms, bodies: bodies.size, frozen: frozen.size, pinned: pinned.size, groups: groups.size, ag: activeGroups, unpinned: unpinnedOut.length ? Int32Array.from(unpinnedOut) : null, freed: freedOut.length ? Int32Array.from(freedOut) : null, pinnedNew: pinnedOut.length ? Int32Array.from(pinnedOut) : null, colliders: poseN, prof: prof.slice() };
   }
   return { run };
 }

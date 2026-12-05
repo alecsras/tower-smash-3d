@@ -111,6 +111,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
     if (r.unpinned) for (const id of r.unpinned) { const pb = byId.get(id); if (pb && pb.pinned) { pb.pinned = false; if (api.onUnpin) api.onUnpin(pb); } }
     if (r.pinnedNew) for (const id of r.pinnedNew) { const pb = byId.get(id); if (pb) { pb.pinned = true; pb.sect = false; pb.velocity.set(0, 0, 0); pb.angularVelocity.set(0, 0, 0); if (api.onPin) api.onPin(pb); } }
     if (r.freed) for (const id of r.freed) { const pb = byId.get(id); if (pb) pb.sect = false; }
+    if (r.prof) stat.prof = r.prof;
     if (r.steps) { stat.pinned = r.pinned || 0; stat.groups = r.groups || 0; stat.ag = r.ag || 0; stat.colliders = r.colliders || 0; stat.ms += r.ms || 0; stat.steps += r.steps; stat.lastMs = (r.ms || 0) / r.steps; stat.worldBodies = r.bodies || 0; stat.frozen = r.frozen || 0; }
     for (const pb of byId.values()) pb._sleep = true;
     const a = r.poses;

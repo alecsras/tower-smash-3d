@@ -169,7 +169,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
     removeJoint(jid) { cmds.push(['unjoint', jid]); },
     // earthquake: the ground becomes a moving slab
     quake(what, x = 0, y = 0, z = 0) { cmds.push(['quake', what, x, y, z]); },
-    group(pbs) { const ids = pbs.filter(pb => pb.inWorld && !pb.pinned).map(pb => { pb.sect = true; return pb.id; }); if (ids.length > 1) cmds.push(['group', nextGroup++, ids]); },
+    group(pbs) { const gid = nextGroup++, ids = pbs.filter(pb => pb.inWorld && !pb.pinned).map(pb => { pb.sect = gid; return pb.id; }); if (ids.length > 1) cmds.push(['group', gid, ids]); },   // (pb.sect: the section's number while it is part of one)
     pin(pb) { if (pb.inWorld && !pb.pinned) { pb.pinned = true; cmds.push(['pin', pb.id]); } },
     unpin(pb) { if (pb.inWorld && pb.pinned) { pb.pinned = false; pb._sleep = false; cmds.push(['unpin', pb.id]); } },
     onUnpin: null, onPin: null

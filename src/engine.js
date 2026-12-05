@@ -36,6 +36,7 @@ export function createEngine(RAPIER) {
   const STILL_V2 = .08 * .08, STILL_W2 = .2 * .2, STILL_T = .8, HIT_V = .6, MOVED_V2 = .3 * .3, CHECK = 20;
   // in a big collapse (600+ moving), rubble that has nearly stopped settles sooner: the pile gets cheaper as it lands
   const VMAX2 = 220 * 220, CCD_V2 = 60 * 60;   // speed cap and the speed above which a body gets continuous collision
+  const WMAX2 = 60 * 60;                        // spin cap (about 10 turns a second): blocks freed deep inside a jammed pile could leave at 20,000 rad/s
   const BUSY = 600, BUSY_V2 = .14 * .14, BUSY_W2 = .35 * .35, BUSY_T = .45;
   let sV2 = STILL_V2, sW2 = STILL_W2, sT = STILL_T;
   const still = new Map(), frozen = new Set(), dependents = new Map();   // dependents: id -> frozen ids resting on it
@@ -313,7 +314,8 @@ export function createEngine(RAPIER) {
         const v = rb.linvel(), v2 = v.x * v.x + v.y * v.y + v.z * v.z;
         if (v2 > VMAX2) { const k = Math.sqrt(VMAX2 / v2); rb.setLinvel({ x: v.x * k, y: v.y * k, z: v.z * k }, true); }
         for (const mid of g.m.keys()) { const c = vel.get(mid); if (c) { c[0] = v.x; c[1] = v.y; c[2] = v.z; } }
-        const w = rb.angvel(); g.still = v2 < .0225 && w.x * w.x + w.y * w.y + w.z * w.z < .09 ? (g.still || 0) + dt : 0;
+        let w = rb.angvel(); const gw2 = w.x * w.x + w.y * w.y + w.z * w.z; if (gw2 > 400) { const k = Math.sqrt(400 / gw2); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true); w = rb.angvel(); }   // (a whole section: 20 rad/s at most)
+        g.still = v2 < .0225 && w.x * w.x + w.y * w.y + w.z * w.z < .09 ? (g.still || 0) + dt : 0;
         if (g.still >= .8) retire.push(-id);
         active++; activeGroups++; poseN += g.m.size; return;
       }
@@ -329,8 +331,9 @@ export function createEngine(RAPIER) {
       else if (v2 < 625 && autoCcd.size && autoCcd.delete(id)) rb.enableCcd(false);
       c[0] = v.x; c[1] = v.y; c[2] = v.z; active++;
       if (v2 > MOVED_V2 && dependents.has(id)) unfreeze(id);   // it moved: free whatever froze on top of it
+      let w = rb.angvel(); const w2 = w.x * w.x + w.y * w.y + w.z * w.z;
+      if (w2 > WMAX2) { const k = Math.sqrt(WMAX2 / w2); rb.setAngvel({ x: w.x * k, y: w.y * k, z: w.z * k }, true); w = rb.angvel(); }
       if (!still.has(id)) return;
-      const w = rb.angvel();
       still.set(id, v2 < sV2 && w.x * w.x + w.y * w.y + w.z * w.z < sW2 ? still.get(id) + dt : 0);
     });
     if (retire.length) {

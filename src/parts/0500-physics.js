@@ -48,12 +48,25 @@ function activateNear(aabb, pad) {
 }
 function preActivate() {   // anything awake pulls nearby dormant blocks into the simulation
   if (!dormant.size) return;
+  // A falling section sweeps once, as one box around all its blocks, not once per block: thousands of blocks moving
+  // together through a solid build each searched the same cells every frame (a nuke on Monolith spent 18 s a frame here).
+  let secs = null;
   for (const pb of [...P.bodies()]) {
     if (pb.isSleeping()) continue;
     if (pb.userData && pb.userData.bonds) wakeBonded(pb.userData);
-    const sp = pb.velocity.length() + pb.angularVelocity.length() * pb.boundingRadius;
+    // how far it can reach in the next three frames. Spin moves nothing further than the block's own corners, so it adds
+    // at most 2 m/s here: a block spinning wildly after a blast used to search a kilometre of empty cells every frame.
+    const sp = Math.min(pb.velocity.length(), 240) + Math.min(pb.angularVelocity.length() * pb.boundingRadius, 2);
+    if (pb.sect) {
+      const p = pb.position, r = pb.boundingRadius; if (!secs) secs = new Map(); const s = secs.get(pb.sect);
+      if (!s) secs.set(pb.sect, { lowerBound: { x: p.x - r, y: p.y - r, z: p.z - r }, upperBound: { x: p.x + r, y: p.y + r, z: p.z + r }, sp });
+      else { const l = s.lowerBound, u = s.upperBound;
+        if (p.x - r < l.x) l.x = p.x - r; if (p.y - r < l.y) l.y = p.y - r; if (p.z - r < l.z) l.z = p.z - r; if (p.x + r > u.x) u.x = p.x + r; if (p.y + r > u.y) u.y = p.y + r; if (p.z + r > u.z) u.z = p.z + r; if (sp > s.sp) s.sp = sp; }
+      continue;
+    }
     activateNear(pb.getAABB(), .25 + sp / 60 * 3);
   }
+  if (secs) for (const s of secs.values()) activateNear(s, .25 + Math.min(s.sp, 60) / 60 * 3);
 }
 // while a collapse is still going, sleeping blocks far from anything awake leave the world too
 // (sleeping bodies still cost broadphase time and per-frame bookkeeping in very large builds)

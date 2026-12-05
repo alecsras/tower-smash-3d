@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.4 — A nuke on Monolith no longer hangs the game
+
+Found while measuring 0.19.3 for the engine trial: a nuke-sized blast on the solid 50,653-block Monolith got through 0.2 seconds of simulation in three and a half minutes. 0.19.3 let very large cut-off pieces fall as real sections again, and two things went wrong with pieces that big jammed inside a solid build:
+
+- **Runaway spin.** Blocks broken off a jammed section could leave spinning at 20,000 rad/s. The engine capped speed but not spin. It now caps spin too (60 rad/s for a block, 20 for a whole section).
+- **Runaway wake-up search.** Each frame, every moving block looks for dormant blocks it is about to reach, and the reach counted spin as if it were travel: a wildly spinning block searched a kilometre of empty cells, 100 seconds for one frame. Spin now adds at most the block's own size, and a falling section searches once for all its blocks instead of once per block.
+
+Same blast after the fix, on the test machine: 8 seconds of simulation in 61 seconds, with the physics engine itself now the slow part (about 100 ms a step with 9,000 blocks in jammed sections). That is slow, not hung, and it is the case the engine trial is aimed at.
+
+Also: flying debris moves in steps of 0.4 m at most (a long fall could skip over a block), is tested against where each block is now, and settles on top of a piece that has just landed in the same spot instead of inside it.
+
 ## 0.19.3 — Bombs damage what they hit again
 
 0.19.2 made mega builds worse to play: a bomb on one side of a build could blow out the other side. Three of its changes caused that, and all three are undone:

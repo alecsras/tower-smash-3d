@@ -9,15 +9,17 @@ const GIANT_MIN = 1500, G_MOVED = .08, G_DV = 1.2, G_DV_BURIED = 10;
 // the engine's live-body budget (1e9 = none). Kept while leftovers of a mega collapse are still moving in build mode.
 function gSetBudget(n) { if (GIANT.engBudget !== n) { GIANT.engBudget = n; P.setBudget(n); } }
 // 1 m cells → the blocks whose bounds reached into them when they were listed (the structure as built, and cubes of
-// debris where they landed). Blocks that have since left stay listed, so gSolidAt() checks each one is still in that
-// very place: standing structure, a piece that came loose but hasn't left, or landed debris.
+// debris where they landed). Blocks that have since left stay listed, so gSolidAt() checks each one is still about
+// there: standing structure, a piece that came loose but has barely moved, or landed debris.
 const GCELL = new Map(), gkey = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
-// the resting block that fills this point, if any
+// the block that fills this point, if any (tested against where the block is now, as an upright box)
 function gSolidAt(x, y, z, self) {
   const c = GCELL.get(gkey(Math.floor(x), Math.floor(y), Math.floor(z))); if (!c) return null;
   for (const o of c) { if (o === self || o.gone || o.fly) continue;   // (frozen or loose, it only has to be there)
-    const a = o.gA, l = a.lowerBound, u = a.upperBound; if (!(x > l.x && x < u.x && y > l.y && y < u.y && z > l.z && z < u.z)) continue;
-    const p = o.body.position; if (Math.abs(p.x * 2 - l.x - u.x) < .2 && Math.abs(p.y * 2 - l.y - u.y) < .2 && Math.abs(p.z * 2 - l.z - u.z) < .2) return o; }
+    const a = o.gA, l = a.lowerBound, u = a.upperBound, p = o.body.position;
+    const hx = (u.x - l.x) / 2, hy = (u.y - l.y) / 2, hz = (u.z - l.z) / 2;
+    if (Math.abs(x - p.x) < hx && Math.abs(y - p.y) < hy && Math.abs(z - p.z) < hz &&
+      Math.abs(p.x * 2 - l.x - u.x) < 1 && Math.abs(p.y * 2 - l.y - u.y) < 1 && Math.abs(p.z * 2 - l.z - u.z) < 1) return o; }   // (within half a metre of where it was listed)
   return null;
 }
 function giantsReset(keepBudget, drop) {
@@ -234,30 +236,40 @@ function gFlyTick(dt) {
   const keep = [];
   for (const o of GIANT.fly) {
     if (o.gone) continue;
-    const f = o.fly, p = o.body.position, q = o.body.quaternion;
-    // the height map is solid from the side too: debris flying into a standing column (or a pile) below its top bounces
-    // back and drops. A block that starts out inside a column passes through until it comes out.
-    f.v.y += -20 * dt;
-    const k0 = rkey(p.x, p.z), inside = p.y - f.h < (RUBBLE.get(k0) || 0) - .4; let nx = p.x + f.v.x * dt, nz = p.z + f.v.z * dt;
-    // standing blocks are solid, exactly where they stand: debris bounces off them and drops, and never passes through
-    const L = Math.hypot(f.v.x, f.v.z) || 1, ax = f.v.x / L * f.h, az = f.v.z / L * f.h;
-    if (gSolidAt(nx + ax, p.y, nz + az, o) || (!inside && rkey(nx, nz) !== k0 && p.y - f.h < rubbleAt(nx, nz) - .4)) { f.v.x *= -.25; f.v.z *= -.25; nx = p.x; nz = p.z; }
-    if (f.v.y > 0 && gSolidAt(nx, p.y + f.hy + f.v.y * dt, nz, o)) f.v.y = 0;   // and a ceiling stops it
-    // coming down on a standing block (in a crater, on a ledge, on a floor inside a tower): it stays there
-    const on = f.v.y < 0 && gSolidAt(nx, p.y - f.hy - .03 + f.v.y * dt, nz, o);
-    if (on) { p.x = nx; p.z = nz; gLand(o, on.gA.upperBound.y, on); continue; }
-    p.x = nx; p.y += f.v.y * dt; p.z = nz;
-    _fq.set(q.x, q.y, q.z, q.w); _fe.setFromEuler(_feu.set(f.w[0] * dt, f.w[1] * dt, f.w[2] * dt)); _fq.multiply(_fe); q.set(_fq.x, _fq.y, _fq.z, _fq.w);
-    o.body.velocity.copy(f.v); o.mdirty = true;
-    const floor = rubbleAt(p.x, p.z), deep = p.y - f.h < floor - .4 + f.v.y * dt;   // deep = inside a column, not landing on it
-    if (deep && p.y - f.h <= 0) { removeObj(o); continue; }                           // came down inside the structure: it is rubble nobody can see
-    if (!deep && p.y - f.h <= floor && f.v.y < 0) { gLand(o, floor);
-      continue;
-    }
-    if (p.y < -30 || Math.abs(p.x) > 400 || Math.abs(p.z) > 400) { removeObj(o); continue; }
-    keep.push(o);
+    // never more than 0.4 m a step, so fast debris can't skip over a block (a long fall reaches 38 m/s: over a block a frame)
+    const v = o.fly.v, n = Math.min(10, Math.ceil(Math.hypot(v.x, v.y - 20 * dt, v.z) * dt / .4)) || 1; let flying = true;
+    for (let i = 0; i < n && flying; i++) flying = gFlyStep(o, dt / n);
+    if (flying) keep.push(o);
   }
   GIANT.fly = keep;
+}
+// one step of one piece of debris; false once it has landed or left
+function gFlyStep(o, dt) {
+  const f = o.fly, p = o.body.position, q = o.body.quaternion;
+  // the height map is solid from the side too: debris flying into a standing column (or a pile) below its top bounces
+  // back and drops. A block that starts out inside a column passes through until it comes out.
+  f.v.y += -20 * dt;
+  const k0 = rkey(p.x, p.z), inside = p.y - f.h < (RUBBLE.get(k0) || 0) - .4; let nx = p.x + f.v.x * dt, nz = p.z + f.v.z * dt;
+  // standing blocks are solid, exactly where they stand: debris bounces off them and drops, and never passes through
+  const L = Math.hypot(f.v.x, f.v.z) || 1, ax = f.v.x / L * f.h, az = f.v.z / L * f.h;
+  if (gSolidAt(nx + ax, p.y, nz + az, o) || (!inside && rkey(nx, nz) !== k0 && p.y - f.h < rubbleAt(nx, nz) - .4)) { f.v.x *= -.25; f.v.z *= -.25; nx = p.x; nz = p.z; }
+  if (f.v.y > 0 && gSolidAt(nx, p.y + f.hy + f.v.y * dt, nz, o)) f.v.y = 0;   // and a ceiling stops it
+  // coming down on a standing block (in a crater, on a ledge, on a floor inside a tower): it stays there
+  let on = f.v.y < 0 && gSolidAt(nx, p.y - f.hy - .03 + f.v.y * dt, nz, o);
+  if (on) {
+    // debris in flight can't see other debris in flight, so another piece may have just come to rest in this very spot:
+    // settle on top of whatever is there
+    for (let i = 0; i < 8; i++) { const up = gSolidAt(nx, on.body.position.y + (on.gA.upperBound.y - on.gA.lowerBound.y) / 2 + f.hy, nz, o); if (!up || up === on) break; on = up; }
+    p.x = nx; p.z = nz; gLand(o, on.body.position.y + (on.gA.upperBound.y - on.gA.lowerBound.y) / 2, on); return false;
+  }
+  p.x = nx; p.y += f.v.y * dt; p.z = nz;
+  _fq.set(q.x, q.y, q.z, q.w); _fe.setFromEuler(_feu.set(f.w[0] * dt, f.w[1] * dt, f.w[2] * dt)); _fq.multiply(_fe); q.set(_fq.x, _fq.y, _fq.z, _fq.w);
+  o.body.velocity.copy(f.v); o.mdirty = true;
+  const floor = rubbleAt(p.x, p.z), deep = p.y - f.h < floor - .4 + f.v.y * dt;   // deep = inside a column, not landing on it
+  if (deep && p.y - f.h <= 0) { removeObj(o); return false; }                           // came down inside the structure: it is rubble nobody can see
+  if (!deep && p.y - f.h <= floor && f.v.y < 0) { gLand(o, floor); return false; }
+  if (p.y < -30 || Math.abs(p.x) > 400 || Math.abs(p.z) > 400) { removeObj(o); return false; }
+  return true;
 }
 // ---- rubble retirement: in a mega build, a block that has crawled (under 0.15 m/s, barely turning) for 0.8 s is done
 // moving. It pins where it lies — drawn, solid, free — until a real hit frees it again. Keeps a landed collapse from

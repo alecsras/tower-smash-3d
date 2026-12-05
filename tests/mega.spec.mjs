@@ -77,12 +77,16 @@ test.describe('Mega builds', () => {
       g.megaBuild('monolith'); await wait(800);                      // a solid 37 m cube: faces at x, z = ±18.5
       g.GIANT.bodyBudget = 0; g.P.setBudget(0);                      // no room at all: every block a blast throws goes ballistic
       const blocks = g.objs.filter(o => o.type === 'block' && o.home), key = (x, y, z) => Math.round(x) + ',' + Math.floor(y) + ',' + Math.round(z);   // Monolith's blocks are centred on whole x and z, and sit on whole y
-      const visits = new Map(); let stop = false, peak = 0;
-      const f = () => { peak = Math.max(peak, g.GIANT.fly.length); for (const o of g.GIANT.fly) { if (o.gone) continue; const p = o.body.position; let v = visits.get(o); if (!v) visits.set(o, v = new Set()); v.add(key(p.x, p.y, p.z)); } if (!stop) requestAnimationFrame(f); }; f();
+      // a ghost: a flying block whose centre is inside a block of the structure that has never moved and is standing in
+      // its place at that moment (two pieces of debris may share a spot for a frame as one lands: they can't see each other)
+      const homeOf = new Map(); for (const o of blocks) homeOf.set(key(o.home.p.x, o.home.p.y, o.home.p.z), o);
+      let stop = false, peak = 0, ghosts = 0; const seen = new Set();
+      const f = () => { peak = Math.max(peak, g.GIANT.fly.length);
+        for (const o of g.GIANT.fly) { if (o.gone || seen.has(o)) continue; const p = o.body.position, s = homeOf.get(key(p.x, p.y, p.z));
+          if (s && s !== o && !s.gone && !s.fly && !s.glive && !s.gaway && !s.gmoved && (s.dormant || s.body.pinned) && s.body.position.distanceTo(s.home.p) < .05) { seen.add(o); ghosts++; } }
+        if (!stop) requestAnimationFrame(f); }; f();
       g.boom(0, 18, 19.5, 2);                                        // dynamite-sized, just outside the +z face
       const t0 = g.simTime, w0 = performance.now(); while ((g.simTime - t0 < 6 || g.GIANT.fly.length) && performance.now() - w0 < 90000) await wait(100); stop = true;
-      const standing = new Map(); for (const o of blocks) if (!o.gone && !o.fly && o.body.position.distanceTo(o.home.p) < .05) standing.set(key(o.home.p.x, o.home.p.y, o.home.p.z), o);
-      let ghosts = 0; for (const [o, v] of visits) { for (const k of v) { const s = standing.get(k); if (s && s !== o) { ghosts++; break; } } }
       // where did the damage go? blocks that left home, by which half of the cube they came from, and where debris ended up
       let nearMoved = 0, farMoved = 0, behind = 0;
       for (const o of blocks) { const h = o.home.p, moved = o.gone || o.body.position.distanceTo(h) > .5; if (!moved) continue; if (h.z > 0) nearMoved++; else farMoved++; if (!o.gone && o.body.position.z < -19) behind++; }
@@ -175,6 +179,25 @@ test.describe('Mega builds: nukes never stop the game', () => {
       expect(r.mode).toBe('worker'); expect(r.advancing).toBe(true);
       expect(errors).toEqual([]);
     });
+
+  // v0.19.3 hung here: big sections jammed inside the cube freed blocks spinning at 20,000 rad/s, and the search for
+  // dormant blocks near each one covered a kilometre of empty cells (100 s for one frame)
+  test('a nuke-sized blast on Monolith keeps the game moving: no runaway spin, no runaway wake-up search', async ({ page }) => {
+    test.setTimeout(400_000);
+    const errors = await open(page);
+    const r = await page.evaluate(async () => { const g = window.__game, wait = ms => new Promise(r => setTimeout(r, ms)); g.SAVE.sandbox = true; g.enterFreePlay(); g.PROF.noRender = true;
+      g.megaBuild('monolith'); await wait(1000);
+      g.PROF.on = true; g.PROF.sec = {}; g.PROF.frames = 0; let spin = 0, stop = false;
+      const f = () => { for (const pb of g.P.bodies()) if (!pb.isSleeping()) spin = Math.max(spin, pb.angularVelocity.length()); if (!stop) requestAnimationFrame(f); };
+      const t0 = g.simTime, w0 = performance.now(); g.boom(0, 30, 19.5, 6); f();
+      while (g.simTime - t0 < 1.5 && performance.now() - w0 < 150000) await wait(100); stop = true; g.PROF.on = false; g.PROF.noRender = false;
+      return { sim: g.simTime - t0, wall: (performance.now() - w0) / 1000, spin, prePerFrame: (g.PROF.sec.pre || 0) / Math.max(1, g.PROF.frames), sections: g.GIANT.stats.sections || 0 }; });
+    expect(r.sections).toBeGreaterThan(0);          // big cut-off pieces did fall as real sections
+    expect(r.sim).toBeGreaterThanOrEqual(1.5);      // and the game got through 1.5 s of it (before: 0.2 s in three minutes)
+    expect(r.spin).toBeLessThan(65);                // the engine's spin cap (60 rad/s) holds
+    expect(r.prePerFrame).toBeLessThan(250);        // ms a frame before the physics step (before: 46,000)
+    expect(errors).toEqual([]);
+  });
 
   test('the replay recorder never stores hidden (buried) blocks', async ({ page }) => {
     test.setTimeout(240_000);

@@ -286,6 +286,7 @@ function waveShape(shape, dir, ux, uy, uz) {
 }
 function waveSide(dir) { const L = Math.hypot(dir.x, dir.z); return L < .05 ? [1, 0, 0] : [dir.z / L, 0, -dir.x / L]; }   // level, square to the aim
 
+const waveReach = (kg, f) => Math.min(DX_RADIUS_MAX, 6.5 * labPower(kg) * f.reach);   // how far a charge's blast reaches at the standard settings
 // start a wave. o = { kg, filler (the part), shape, dir, casing, hooks }
 function waveBlast(c0, o) {
   const c = c0.clone(), f = o.filler, pw = labPower(o.kg), t = dialsActive() ? curTune() : DX_ONE;

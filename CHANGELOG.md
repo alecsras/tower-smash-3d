@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.24.0 — Test on any build
+
+Fifth and last part of Bomb Lab 2.
+
+- **Any build as the target.** In the lab, "Any build…" beside the chambers lists every build in the game and the builds you saved in your three slots. Pick one and the lab loads it in place of a chamber. Each keeps its own record.
+- **A/B comparison.** "Keep as A" on a report keeps that result. Every later report on the same target shows A beside the new result with the change: damage, destroyed, knocked loose, blast reach, efficiency. "Replace A" swaps it.
+- **Reach preview.** A placed charge shows a faint sphere for how far its first blast reaches, and the bar above reads its reach and enclosure, before you press Detonate. Tap elsewhere to move it and both update.
+
 ## 0.23.0 — New parts for the Bomb Lab
 
 Fourth part of Bomb Lab 2, and its first release: it includes 0.22.0, 0.21.0 and 0.20.0 below. Each part has a test for the one thing it is for.

@@ -1,5 +1,6 @@
 // Bomb Lab 2, part 4: the new fillers, casings, shapes and payloads. One test per part's defining effect.
 import { test, expect } from '@playwright/test';
+import { open } from './helpers.mjs';
 import { run, freePlay, cube, fire } from './lab-helpers.mjs';
 
 test.describe('New parts', () => {
@@ -14,14 +15,14 @@ test.describe('New parts', () => {
     test.setTimeout(120_000);
     const errors = await freePlay(page);
     const r = await run(page, cube + fire + `
-      const wallTrial = async filler => { fresh(); wallAt(0, 'brick'); g.setMode('throw'); await wait(200); const wall = blocks(); let dv = 0, n = 0;
-        await place({ casing: 'plastic', stages: [{ filler, kg: 3 }] }, 0, 1.5, 1.6, { onHit: (q, en, S, T, P, v) => { if (wall.includes(q)) { dv += v; n++; } } }); await sim(2);
-        return { broken: wall.filter(o => o.gone).length, dv: dv / n }; };
+      const wallTrial = async filler => { fresh(); wallAt(0, 'brick'); g.setMode('throw'); await wait(200); const wall = blocks(); let dv = 0, n = 0, broken = 0;   // broken: blocks the pressure itself breaks (a thrown brick also breaks where it lands, whatever threw it)
+        await place({ casing: 'plastic', stages: [{ filler, kg: 3 }] }, 0, 1.5, 1.6, { onHit: (q, en, S, T, P, v) => { if (wall.includes(q)) { dv += v; n++; if (P > g.STR.brick * 1.1) broken++; } } }); await sim(1);
+        return { broken, dv: dv / n }; };
       const coverTrial = async filler => { fresh(); wallAt(0, 'concrete'); const tg = []; for (let x = -1; x <= 1; x++) tg.push(put('wood', x, 0, -2)); g.setMode('throw'); await wait(200); let dv = 0, n = 0;
         await place({ casing: 'plastic', stages: [{ filler, kg: 3 }] }, 0, 1.5, 2, { onHit: (q, en, S, T, P, v) => { if (tg.includes(q)) { dv += v; n++; } } }); await sim(1);
         return n ? dv / n : 0; };
       return { cutter: await wallTrial('cutter'), heaver: await wallTrial('heaver'), std: await coverTrial('standard'), thermo: await coverTrial('thermobaric') };`);
-    expect(r.cutter.broken).toBeGreaterThan(r.heaver.broken + 3); expect(r.cutter.dv).toBeLessThan(r.heaver.dv * .6);
+    expect(r.cutter.broken).toBeGreaterThanOrEqual(r.heaver.broken + 5); expect(r.cutter.dv).toBeLessThan(r.heaver.dv * .6);
     expect(r.std).toBeGreaterThan(0); expect(r.thermo).toBeGreaterThanOrEqual(r.std * 2);
     expect(errors).toEqual([]);
   });
@@ -92,6 +93,77 @@ test.describe('New parts', () => {
     expect(r.gel).toBeGreaterThan(2); expect(r.noGel).toBe(0);
     expect(r.bonds).toBeGreaterThanOrEqual(6);
     expect(r.waves).toBe(7); expect(r.left).toBe(0);                                                // the bomb and its six bomblets
+    expect(errors).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// part 5: test on any build, compare two results, and see a placed charge's reach before firing
+test.describe('Test on any build', () => {
+  test('a game build as the target: its own record, the reach preview, and an A/B comparison of two bombs', async ({ page }) => {
+    test.setTimeout(300_000);
+    const errors = await open(page, { shell: true });
+    await page.evaluate(() => { const g = window.__game; g.SAVE.onboarded = true; g.SAVE.trained = true; localStorage.removeItem('ts_lab'); g.LABS.saved = []; g.LABS.best = {};
+      g.LABS.cur = g.labNorm({ name: 'Small one', delivery: 'placed', casing: 'plastic', stages: [{ kg: 1 }] }); g.goHome(); });
+    await page.locator('.tile', { hasText: 'Bomb Lab' }).click();
+    await page.locator('#wbGo').click();
+    await page.waitForFunction(() => window.__game.lab && window.__game.lab.snap && window.__game.lab.snap.size > 50);
+    // choose a build from the list
+    await page.locator('#labBuilds').click();
+    await expect(page.locator('#labRep')).toHaveClass(/open/);
+    expect(await page.locator('.lrpick .gditem').count()).toBeGreaterThanOrEqual(30);
+    await page.locator('.lrpick .gditem', { hasText: 'Jenga Tower' }).click();
+    await expect(page.locator('#labTop')).toContainText('Jenga Tower');
+    await expect(page.locator('#labBuilds')).toHaveClass(/on/);
+    const n = await page.evaluate(() => window.__game.objs.filter(o => o.type === 'block' && !o.gone).length);
+    await page.waitForFunction(k => window.__game.lab.snap && window.__game.lab.snap.size === k, n);
+    expect(n).toBeGreaterThan(20);
+    const shot = async () => {
+      await page.evaluate(() => { const g = window.__game; g.labTap(null, g.Vec3(0, 1, 2.2)); });
+      const pre = await page.evaluate(() => { const g = window.__game, l = g.lab; return l.pre ? { R: l.pre.userData.R, want: g.waveReach(l.d.stages[0].kg, { reach: 1 }), top: document.getElementById('labTop').textContent } : null; });
+      await page.evaluate(() => window.__game.labDetonateNow());
+      await page.waitForFunction(() => window.__game.lab.phase === 'report', null, { timeout: 90_000 }); await expect(page.locator('#labRep')).toHaveClass(/open/);
+      return { pre, gone: await page.evaluate(() => !window.__game.lab.pre), dmg: await page.evaluate(() => window.__game.lab.last.damage) };
+    };
+    const a = await shot();
+    expect(a.pre.R).toBeCloseTo(a.pre.want, 3); expect(a.pre.R).toBeCloseTo(5.525, 2); expect(a.pre.top).toContain('reach 5.5 m'); expect(a.gone).toBe(true);   // the sphere shows the first blast's reach and goes when it fires
+    await expect(page.locator('#labRep .lrhead')).toContainText('Jenga Tower');
+    expect(await page.evaluate(() => window.__game.LABS.best['preset:jenga'].damage)).toBe(a.dmg);       // a record for this build
+    await expect(page.locator('#labRep .lrcmp')).toHaveCount(0);
+    const w0 = (await page.locator('#labRep').boundingBox()).width;
+    await page.locator('#labKeepA').click();
+    // a bigger bomb on the same build: the report sets it beside A
+    await page.evaluate(() => { const g = window.__game; g.LABS.cur = g.labNorm({ name: 'Big one', delivery: 'placed', casing: 'plastic', stages: [{ kg: 5 }] }); });
+    await page.locator('#labRep button', { hasText: 'Test again' }).click();
+    await page.waitForFunction(k => window.__game.lab.phase === 'aim' && window.__game.lab.snap && window.__game.lab.snap.size === k, n);
+    const b = await shot();
+    const cmp = page.locator('#labRep .lrcmp');
+    await expect(cmp).toBeVisible(); await expect(cmp.locator('.lrcmph')).toContainText('A: Small one · 1 kg');
+    await expect(cmp.locator('div').nth(1)).toContainText(`${a.dmg}%`); await expect(cmp.locator('div').nth(1)).toContainText(`${b.dmg}%`);
+    expect(b.dmg).toBeGreaterThanOrEqual(a.dmg);
+    expect((await page.locator('#labRep').boundingBox()).width).toBe(w0);                                 // the comparison fits the report card on a phone
+    expect(await page.evaluate(() => { const c = document.querySelector('#labRep .lrcmp'); return c.scrollWidth <= c.clientWidth + 1; })).toBe(true);
+    // back to a chamber
+    await page.locator('#labRep button', { hasText: 'Test again' }).click();
+    await page.locator('#labBar .labch .chip').first().click();
+    await expect(page.locator('#labTop')).toContainText('Concrete bunker'); await expect(page.locator('#labBuilds')).not.toHaveClass(/on/);
+    await expect(page.locator('#labRep')).not.toHaveClass(/open/);
+    expect(errors).toEqual([]);
+  });
+
+  test('a saved build of your own is a target too', async ({ page }) => {
+    test.setTimeout(120_000);
+    const errors = await freePlay(page);
+    const r = await run(page, cube + `
+      fresh(); for (let x = -2; x <= 2; x++) for (let y = 0; y < 3; y++) put('brick', x, y, 0);
+      const d = g.snapBuild(false); localStorage.setItem(g.slotKey(2), JSON.stringify({ name: 'My wall', t: Date.now(), n: d.p.length, data: d }));
+      g.LABS.cur = g.labNorm({ delivery: 'placed', casing: 'plastic', stages: [{ kg: 2 }] }); g.startLab(0); await wait(400);
+      g.labPickTarget(); const listed = [...document.querySelectorAll('.lrpick .gditem')].some(b => b.textContent.includes('My wall'));
+      g.labSetTarget('slot', 2); await wait(600);
+      const n = blocks().length, top = document.getElementById('labTop').textContent;
+      g.labTap(null, g.Vec3(0, 1, 1.2)); g.labDetonateNow(); const t0 = performance.now(); while (g.lab.phase !== 'report' && performance.now() - t0 < 60000) await wait(100);
+      const out = { listed, n, top, phase: g.lab.phase, best: g.LABS.best['slot:2'] && g.LABS.best['slot:2'].damage, dmg: g.lab.last && g.lab.last.damage }; localStorage.removeItem(g.slotKey(2)); g.goHome(); return out;`);
+    expect(r.listed).toBe(true); expect(r.n).toBe(15); expect(r.top).toContain('My wall'); expect(r.phase).toBe('report'); expect(r.best).toBe(r.dmg); expect(r.dmg).toBeGreaterThan(20);
     expect(errors).toEqual([]);
   });
 });

@@ -197,6 +197,7 @@ function labOnWave(w) { if (lab && (!lab.enc || w.C > lab.enc.C)) lab.enc = { C:
 // the runtime tells the lab when each stage fires
 function labOnStage(i, pos) {
   if (!lab) return;
+  labPreClear();
   if (lab.phase !== 'live') { lab.phase = 'live'; lab.t0 = simTime; lab.center = pos.clone(); lab.peakV = 0; lab.peakFire = 0; lab.log = []; lab.hits = []; lab.enc = null; bulletUntil = simTime + 1.1; labTrack(); }   // slow motion through the blast: the "high-speed camera"
   if (lab.log.length) lab.log[lab.log.length - 1].dmg = labDamageNow();   // what the stages so far had done when this one fired
   lab.lastT = simTime; lab.log.push({ i, t: +(simTime - lab.t0).toFixed(2), x: pos.x, y: pos.y, z: pos.z });
@@ -261,7 +262,7 @@ function labView(kind) {
   labPts.userData.n = pos.length / 3; scene.add(labPts);
 }
 function labReport() {
-  lab.phase = 'report'; const m = labMeasure(), g = labGrade(m), ch = LAB_CHAMBERS[lab.ch], key = ch.id, prev = LABS.best[key];
+  lab.phase = 'report'; const m = labMeasure(), g = labGrade(m), ch = labTarget(), key = ch.id, prev = LABS.best[key];
   const modded = labModded(), record = !modded && (!prev || m.damage > prev.damage);
   if (record) { LABS.best[key] = { damage: m.damage, bomb: lab.d.name, kg: labKg(lab.d) }; labSave(LABS); }
   lab.last = m; labHeatmap(m); labHeat.visible = false; labView(lab.showHeat ? 'heat' : null);
@@ -277,8 +278,16 @@ function labReport() {
   R.appendChild(L);
   if (m.stages.length > 1) { const T = document.createElement('div'); T.className = 'lrstages'; T.setAttribute('aria-label', 'Stage timeline');   // when each stage fired, and the damage done by then
     for (const g2 of m.stages) T.insertAdjacentHTML('beforeend', `<div><b>Stage ${g2.i + 1}</b><small>${g2.t.toFixed(1)} s</small><i style="--w:${g2.dmg}%"></i><span>${g2.dmg}%</span></div>`); R.appendChild(T); }
+  // A/B: a result kept as "A" is set beside every later result on the same target
+  const A = lab.A && lab.A.tid === key ? lab.A : null;
+  if (A) { const C = document.createElement('div'); C.className = 'lrcmp'; C.setAttribute('aria-label', 'Compared with A');
+    const d = (now, was, unit = '') => { const x = Math.round((now - was) * 10) / 10; return `<span>${was}${unit}</span><b>${now}${unit}</b><i class="${x > 0 ? 'up' : x < 0 ? 'dn' : ''}">${x > 0 ? '+' : ''}${x}</i>`; };
+    C.innerHTML = `<div class="lrcmph"><span>A: ${escapeHtml(A.name)} · ${A.kg} kg</span><b>This test</b><i>Change</i></div>`
+      + [['Damage', d(m.damage, A.m.damage, '%')], ['Destroyed', d(m.goneN, A.m.goneN)], ['Knocked loose', d(m.movedN, A.m.movedN)], ['Blast reach', d(m.reach, A.m.reach, ' m')], ['Efficiency', d(m.eff, A.m.eff, '%')]].map(([k, v]) => `<div><em>${k}</em>${v}</div>`).join('');
+    R.appendChild(C); }
   const B = document.createElement('div'); B.className = 'lrbtns'; R.appendChild(B);
   B.appendChild(mkBtn('RotateCcw', 'Test again', () => labReset(), { cls: 'btn primary' }));
+  { const keep = mkBtn('Scale', A ? 'Replace A' : 'Keep as A', () => { lab.A = { tid: key, name: lab.d.name, kg: labKg(lab.d), m }; toast('Kept as A. Change the bomb and test again to compare'); keep.querySelector('span').textContent = 'Replace A'; }, { cls: 'btn secondary' }); keep.id = 'labKeepA'; B.appendChild(keep); }
   B.appendChild(mkBtn('Wrench', 'Tweak bomb', () => { labClosePanels(); openWorkbench(); }, { cls: 'btn secondary' }));
   // three ways to look at what happened; one at a time
   const views = [['heat', 'Flame', 'Heatmap'], ['pressure', 'Gauge', 'Pressure'], ['cover', 'Shield', 'Cover']], vb = {};
@@ -290,28 +299,53 @@ function labReport() {
 }
 
 // ---------- the lab scene ----------
+// what the bomb is tested on: a chamber, one of the game's builds, or one of your saved builds
+function labTarget() {
+  const t = lab.target, view = c => { const [r, y, el] = c; cam.tR = r; cam.target.set(0, y, 0); cam.tEl = el; };
+  if (t && t.kind === 'preset') { const p = PRESETS.find(x => x.id === t.id); if (p) return { id: 'preset:' + p.id, em: p.emoji, name: p.name, load() { setArena(p.arena || 10); p.build(); view(p.cam); } }; }
+  if (t && t.kind === 'slot') { const sl = readSlot(t.id); if (sl) return { id: 'slot:' + t.id, em: '💾', name: sl.name, load() { setArena(14); placePieces(snapPieces(sl.data), { replace: true }); fitView(); } }; }
+  const ch = LAB_CHAMBERS[lab.ch]; return { id: ch.id, em: ch.em, name: ch.name, load() { setArena(14); ch.build(); view(ch.cam); } };
+}
+function labSetTarget(kind, id) { if (!lab || lab.phase === 'live') return; lab.target = kind ? { kind, id } : null; labReset(); }
+// the list of builds to test on (shown in the report panel's place)
+function labPickTarget() {
+  if (!lab || lab.phase === 'live') return;
+  const R = $('labRep'); R.innerHTML = '<div class="lrhead"><div><b>Test on a build</b><small>Any build in the game, or one you saved. Records are kept for each.</small></div></div>';
+  const L = document.createElement('div'); L.className = 'lrpick'; R.appendChild(L);
+  const add = (em, name, sub, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'gditem'; b.innerHTML = `<span>${em}</span><div><b>${escapeHtml(name)}</b><small>${sub}</small></div>`; b.onclick = fn; L.appendChild(b); };
+  for (let i = 1; i <= 3; i++) { const sl = readSlot(i); if (sl) add('💾', sl.name, `Your build · ${sl.n.toLocaleString()} blocks`, () => labSetTarget('slot', i)); }
+  for (const p of PRESETS) { const best = LABS.best['preset:' + p.id]; add(p.emoji, p.name, `${countOf(p).toLocaleString()} blocks${best ? ' · best ' + best.damage + '%' : ''}`, () => labSetTarget('preset', p.id)); }
+  const B = document.createElement('div'); B.className = 'lrbtns'; R.appendChild(B); B.appendChild(mkBtn('X', 'Close', () => labClosePanels(), { cls: 'btn secondary' }));
+  R.classList.add('open');
+}
+// a placed charge shows how far its first blast reaches before you fire it
+function labPreClear() { if (lab && lab.pre) { lab.pre.geometry.dispose(); lab.pre.material.dispose(); scene.remove(lab.pre); lab.pre = null; } }
+function labPreShow() {
+  labPreClear(); const b = lab.bomb; if (!b || !b.pos || lab.d.delivery !== 'placed') return;
+  const st = lab.d.stages[0], f = labPart('filler', st.filler), R = waveReach(st.kg, f);
+  lab.pre = new THREE.Mesh(new THREE.SphereGeometry(R, 28, 14), new THREE.MeshBasicMaterial({ color: f.col, wireframe: true, transparent: true, opacity: .13, depthWrite: false }));
+  lab.pre.position.copy(b.pos); lab.pre.userData.R = R; scene.add(lab.pre);
+}
 function startLab(chIdx = lab ? lab.ch : 0) {
   if (chal) exitChallenge(); if (eng) endEng();
   goGame(); closeAllSheets(); paused = false; sceneIsFree = false; clearFields();
   LABS.cur = labNorm(LABS.cur);
-  lab = { d: labNorm(LABS.cur), ch: chIdx, phase: 'aim', showHeat: lab ? lab.showHeat : false };
+  lab = { d: labNorm(LABS.cur), ch: chIdx, phase: 'aim', showHeat: lab ? lab.showHeat : false, A: lab ? lab.A : null, target: lab ? lab.target : null };
   document.body.classList.add('lab'); labMountBar();
   labLoadChamber();
-  logAct('lab start ' + LAB_CHAMBERS[chIdx].id); track('lab_start');
+  logAct('lab start ' + labTarget().id); track('lab_start');
 }
 function labLoadChamber() {
-  labClosePanels(); labHeatClear(); bombsClear(); lab.bomb = null;
+  labClosePanels(); labHeatClear(); bombsClear(); labPreClear(); lab.bomb = null;
   for (const o of objs.filter(q => q.type === 'proj' && !q.gone)) removeObj(o);
-  const ch = LAB_CHAMBERS[lab.ch];
-  setMode('build'); clearAll(); setArena(14); ch.build(); dirty = true; snapshot = null;
-  const [r, y, el] = ch.cam; cam.tR = r; cam.target.set(0, y, 0); cam.tEl = el;
+  setMode('build'); clearAll(); labTarget().load(); dirty = true; snapshot = null;
   setMode('throw'); lab.phase = 'aim';
   later(.15, () => { if (lab) labSnapshot(); });
   labUi(); updateHud();
 }
 function labReset() { if (!lab) return; LABS.cur = labNorm(LABS.cur); lab.d = labNorm(LABS.cur); labLoadChamber(); }
 function endLab() {
-  if (!lab) return; labHeatClear(); bombsClear();
+  if (!lab) return; labHeatClear(); bombsClear(); labPreClear();
   lab = null; document.body.classList.remove('lab'); labClosePanels(); const b = $('labBar'); if (b) b.remove(); const t = $('labTop'); if (t) t.remove();
 }
 // a tap in the lab: place the charge, drop it, or throw it
@@ -319,10 +353,10 @@ function labTap(vel, target) {
   if (!lab || lab.phase === 'live') return true;
   if (lab.phase === 'report') { toast('Tap Test again to rebuild the chamber'); return true; }
   const d = lab.d, still = d.delivery === 'placed' || d.delivery === 'sticky';
-  if (BOMBS.length) { if (d.delivery !== 'placed') return true; bombsClear(); }   // a placed charge can be moved; anything else is already on its way
+  if (BOMBS.length) { if (d.delivery !== 'placed') return true; bombsClear(); labPreClear(); }   // a placed charge can be moved; anything else is already on its way
   const o0 = launchOrigin(), flat = flatDir(V(target.x - camera.position.x, 0, target.z - camera.position.z));
   lab.bomb = bombLaunch(d, { vel: vel || V(0, 0, 0), target, o0, dir: vel && vel.lengthSq() > 1e-4 ? vel.clone().normalize() : flat, flat, pw: 1 }, { onStage: labOnStage, onHit: labOnHit, onWave: labOnWave });
-  lab.phase = 'armed'; if (still) snd.tink(1); else snd.whoosh();
+  lab.phase = 'armed'; if (still) snd.tink(1); else snd.whoosh(); labPreShow();
   labUi(); return true;
 }
 function labDetonateNow() {
@@ -339,14 +373,15 @@ function labMountBar() {
 function labClosePanels() { const r = $('labRep'); if (r) r.classList.remove('open'); }
 function labUi() {
   if (!lab) return; labMountBar();
-  const d = lab.d, ch = LAB_CHAMBERS[lab.ch], T = $('labTop');
+  const d = lab.d, ch = labTarget(), T = $('labTop');
   const msg = lab.phase === 'aim' ? (d.delivery === 'placed' ? 'Tap the chamber to place your charge' : d.delivery === 'dropped' || d.delivery === 'carpet' ? 'Tap where to drop it' : `Aim and ${d.delivery === 'rocket' ? 'fire' : 'throw'} — stage 1 fires ${labTrigText(d, 0)}`)
-    : lab.phase === 'armed' ? (bombsWaiting() ? `Charge placed${lab.bomb && lab.bomb.pos ? ' · enclosure ×' + waveEnclosure(lab.bomb.pos).C.toFixed(1) : ''} — press Detonate (tap elsewhere to move it)` : 'Incoming…') : lab.phase === 'live' ? (bombsWaiting() ? 'Recording… press Detonate for the next stage' : 'Recording…') : lab.view === 'heat' ? 'Heatmap: blue barely moved → red destroyed' : lab.view === 'pressure' ? 'Pressure: blue faint → red breaks concrete · rings at 75, 50, 25%' : lab.view === 'cover' ? 'Cover: the darker the blue, the more a block was shielded' : 'Results';
+    : lab.phase === 'armed' ? (bombsWaiting() ? `Charge placed${lab.bomb && lab.bomb.pos ? ' · reach ' + waveReach(d.stages[0].kg, labPart('filler', d.stages[0].filler)).toFixed(1) + ' m · enclosure ×' + waveEnclosure(lab.bomb.pos).C.toFixed(1) : ''} — press Detonate (tap elsewhere to move it)` : 'Incoming…') : lab.phase === 'live' ? (bombsWaiting() ? 'Recording… press Detonate for the next stage' : 'Recording…') : lab.view === 'heat' ? 'Heatmap: blue barely moved → red destroyed' : lab.view === 'pressure' ? 'Pressure: blue faint → red breaks concrete · rings at 75, 50, 25%' : lab.view === 'cover' ? 'Cover: the darker the blue, the more a block was shielded' : 'Results';
   T.innerHTML = `<b>🧪 ${escapeHtml(d.name)}</b><small>${ch.em} ${ch.name} · ${msg}</small>`;
   const B = $('labBar'); B.innerHTML = '';
   const chips = document.createElement('div'); chips.className = 'labch';
-  LAB_CHAMBERS.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (i === lab.ch ? ' on' : ''); b.textContent = `${c.em} ${c.name}`;
-    b.onclick = () => { if (lab.phase === 'live') return; lab.ch = i; labReset(); }; chips.appendChild(b); });
+  LAB_CHAMBERS.forEach((c, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (i === lab.ch && !lab.target ? ' on' : ''); b.textContent = `${c.em} ${c.name}`;
+    b.onclick = () => { if (lab.phase === 'live') return; lab.ch = i; lab.target = null; labReset(); }; chips.appendChild(b); });
+  { const b = document.createElement('button'); b.type = 'button'; b.id = 'labBuilds'; b.className = 'chip' + (lab.target ? ' on' : ''); b.textContent = lab.target ? `${ch.em} ${ch.name}` : '🏗️ Any build…'; b.onclick = labPickTarget; chips.appendChild(b); }
   B.appendChild(chips);
   const row = document.createElement('div'); row.className = 'labrow'; B.appendChild(row);
   row.appendChild(mkBtn('X', '', () => goHome(), { cls: 'btn secondary sm ic', aria: 'Exit Bomb Lab', title: 'Exit' }));

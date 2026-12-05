@@ -71,3 +71,17 @@ body.doodle #labWB{background-color:var(--cream);background-image:linear-gradien
 .lrstages small{color:var(--muted)}.lrstages span{text-align:right}
 .lrstages i{display:block;height:8px;border-radius:5px;background:linear-gradient(90deg,var(--orange) var(--w),#e6dfd0 var(--w))}
 body.doodle .wbchip, body.doodle .wbstage, body.doodle .wbstep, body.doodle #wbKg{border:2px solid var(--line)!important}
+
+/* test on any build: the list; A/B comparison in the report */
+.lrpick{display:grid;gap:8px;max-height:46vh;overflow:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+.lrpick .gditem{display:flex;gap:10px;align-items:center;text-align:left;min-height:48px;width:100%}
+.lrpick .gditem span{font-size:22px}
+.lrpick .gditem small{display:block;opacity:.7}
+.lrcmp{margin:10px 0;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:12px;padding:8px 10px;font-size:13px}
+.lrcmp>div{display:grid;grid-template-columns:1.3fr 1fr 1fr .8fr;gap:6px;align-items:baseline;padding:3px 0}
+.lrcmp .lrcmph{opacity:.7;font-size:12px;grid-template-columns:2.3fr 1fr .8fr}
+.lrcmp em{font-style:normal;opacity:.8}
+.lrcmp span{opacity:.7}
+.lrcmp i{font-style:normal;text-align:right}
+.lrcmp i.up{color:#5fd38a}
+.lrcmp i.dn{color:#ff8a7a}

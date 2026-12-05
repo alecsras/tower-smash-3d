@@ -45,8 +45,8 @@ export function createEngine(RAPIER) {
   // the structure (what holds what up) and is told about every block that comes loose.
   const pinned = new Set(), autoCcd = new Set(); let unpinnedOut = [], freedOut = [];
   const PIN_HIT_V = 2.2, PIN_DV = 3;
-  // live budget from the game, counted in awake blocks (a falling section counts every block in it, because that is
-  // what it costs): past it, hits stop freeing pinned blocks and breaking sections
+  // live-body budget from the game, counted in moving bodies (a falling section is one): past it, hits stop freeing
+  // pinned blocks and breaking sections
   let budget = 1e9, over = false, room = 1e9;
   function unpin(id) {
     if (!pinned.delete(id)) return;
@@ -280,7 +280,7 @@ export function createEngine(RAPIER) {
   }
   function stepOnce(dt, hits) {
     world.timestep = dt;
-    room = budget - poseN;
+    room = budget - active;
     stepWorld();
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
@@ -341,7 +341,7 @@ export function createEngine(RAPIER) {
         active--; activeGroups--; poseN -= g.m.size; pinGroup(gid); }
       retire.length = 0;
     }
-    over = poseN > budget;
+    over = active > budget;
     const busy = active > BUSY; sV2 = busy ? BUSY_V2 : STILL_V2; sW2 = busy ? BUSY_W2 : STILL_W2; sT = busy ? BUSY_T : STILL_T;
     if (++stepCount % CHECK === 0 && !quake) freezeStill();
   }

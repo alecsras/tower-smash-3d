@@ -8,20 +8,31 @@
 const GIANT_MIN = 1500, G_MOVED = .08, G_DV = 1.2, G_DV_BURIED = 10;
 // the engine's live-body budget (1e9 = none). Kept while leftovers of a mega collapse are still moving in build mode.
 function gSetBudget(n) { if (GIANT.engBudget !== n) { GIANT.engBudget = n; P.setBudget(n); } }
+// 1 m cells → the blocks whose bounds reached into them when they were listed (the structure as built, and cubes of
+// debris where they landed). Blocks that have since left stay listed, so gSolidAt() checks each one is still in that
+// very place: standing structure, a piece that came loose but hasn't left, or landed debris.
+const GCELL = new Map(), gkey = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+// the resting block that fills this point, if any
+function gSolidAt(x, y, z, self) {
+  const c = GCELL.get(gkey(Math.floor(x), Math.floor(y), Math.floor(z))); if (!c) return null;
+  for (const o of c) { if (o === self || o.gone || o.fly) continue;   // (frozen or loose, it only has to be there)
+    const a = o.gA, l = a.lowerBound, u = a.upperBound; if (!(x > l.x && x < u.x && y > l.y && y < u.y && z > l.z && z < u.z)) continue;
+    const p = o.body.position; if (Math.abs(p.x * 2 - l.x - u.x) < .2 && Math.abs(p.y * 2 - l.y - u.y) < .2 && Math.abs(p.z * 2 - l.z - u.z) < .2) return o; }
+  return null;
+}
 function giantsReset(keepBudget, drop) {
   // debris still in the air must not be left hanging there: it carries on as ordinary bodies
   if (!drop) for (const o of GIANT.fly) if (!o.gone && o.fly) { o.body.velocity.copy(o.fly.v); o.fly = null; o.glive = false; o.body.attach(false, false); }
-  if (!keepBudget) gSetBudget(1e9); GIANT.on = false; GIANT.watch.clear(); GIANT.queue = []; GIANT.qi = 0; GIANT.cut = []; GIANT.thrown = []; GIANT.fly = []; RUBBLE.clear(); RTOP.clear(); GIANT.flyT = 0;
+  if (!keepBudget) gSetBudget(1e9); GIANT.on = false; GIANT.watch.clear(); GIANT.queue = []; GIANT.qi = 0; GIANT.cut = []; GIANT.thrown = []; GIANT.fly = []; RUBBLE.clear(); RTOP.clear(); GCELL.clear(); GIANT.flyT = 0;
 }
 function gBuild() {
   GIANT.dirty = false; giantsReset(true);
   const bl = objs.filter(o => o.type === 'block' && !o.gone && !o.chunk && o.mat !== 'domino');
   for (const o of objs) { o.gsup = o.gdep = o.gnb = undefined; o.glive = o.gfall = o.gq = o.gmoved = o.gaway = false; o.gtop = undefined; if (o.ghid) gShow(o); }
   if (bl.length < GIANT_MIN || bonds.size || megaClassic()) { gSetBudget(1e9); return; }
-  if (megaPer > 0 && Math.abs((SAVE.megaPer || 0) - megaPer) > megaPer * .15) { SAVE.megaPer = +megaPer.toFixed(5); persist(); }
-  GIANT.on = true; GIANT.bodyBudget = megaBudget(); GIANT.slowmo = megaSlowmo(); GIANT.auto = megaMode() === 'auto' && !GIANT.slowmo; gSetBudget(GIANT.slowmo ? 1e9 : GIANT.bodyBudget);
+  GIANT.on = true; GIANT.bodyBudget = megaBudget(); GIANT.slowmo = megaSlowmo(); gSetBudget(GIANT.slowmo ? 1e9 : GIANT.bodyBudget);
   // spatial hash (1 m cells) of every block's bounds
-  const H = new Map(), key = (x, y, z) => (x + 512) * 1048576 + (y + 512) * 1024 + (z + 512);
+  const H = GCELL, key = gkey;
   for (const o of bl) {
     const a = o.body.getAABB(); o.gA = a; o.gsup = []; o.gdep = []; o.gnb = []; o.gground = a.lowerBound.y < .06; o.gface = 0;
     for (let x = Math.floor(a.lowerBound.x); x <= Math.floor(a.upperBound.x); x++) for (let y = Math.floor(a.lowerBound.y); y <= Math.floor(a.upperBound.y); y++)
@@ -105,32 +116,20 @@ function gEnqueue(o, imp, falling) {
   if (falling) { GIANT.cut.push(o); GIANT.stats.cascaded++; for (const d of o.gdep || []) if (gFrozen(d) && !d.gq && !gSupported(d)) gEnqueue(d, null, true); }
   else GIANT.queue.push({ o, imp });
 }
-// blocks cut off from the ground this frame wake together, and each connected piece falls as one rigid section
-// A piece that fits in the live budget falls as a real section. One that doesn't (most of a tower, say) crumbles
-// instead: its blocks drop as flying debris, shoved outward more the higher they sit, and pile up on the height map.
+// blocks cut off from the ground this frame wake together, and each connected piece falls as one rigid section in the
+// physics world, however big it is. (v0.19.2 turned pieces that didn't fit the budget into scripted debris thrown
+// outward from their middle, which blew out the side of a tower a bomb never touched. A collapse is never scripted now.)
 function gDropCut() {
   const cut = GIANT.cut; if (!cut.length) return; GIANT.cut = [];
-  const set = new Set(cut), seen = new Set(); let room = GIANT.slowmo ? 1e9 : GIANT.bodyBudget - liveLoad(), done = 0;
+  const set = new Set(cut), seen = new Set(); let done = 0;
   for (const o of cut) {
     if (seen.has(o) || o.gone || !o.gq) continue;
     if (done > 1500) { GIANT.cut.push(o); continue; }   // a huge collapse starts over a few frames, not in one long one
     const comp = [], stack = [o]; seen.add(o);
     while (stack.length) { const a = stack.pop(); comp.push(a); for (const n of a.gnb || []) if (set.has(n) && !seen.has(n) && !n.gone && n.gq) { seen.add(n); stack.push(n); } }
-    if (comp.length <= Math.max(room, 24)) {
-      room -= comp.length; done += comp.length; for (const c of comp) gWakeNow(c, null);
-      if (comp.length > 1) { P.group(comp.map(c => c.body)); GIANT.stats.sections = (GIANT.stats.sections || 0) + 1; }
-    } else { done += comp.length; gCrumble(comp); }
+    done += comp.length; for (const c of comp) gWakeNow(c, null);
+    if (comp.length > 1) { P.group(comp.map(c => c.body)); GIANT.stats.sections = (GIANT.stats.sections || 0) + 1; }
   }
-}
-function gCrumble(comp) {
-  let cx = 0, cz = 0, y0 = Infinity; for (const o of comp) { const p = o.body.position; cx += p.x; cz += p.z; if (p.y < y0) y0 = p.y; } cx /= comp.length; cz /= comp.length;
-  comp.sort((a, b) => a.body.position.y - b.body.position.y);   // bottom first, so what lands, lands on what is really there
-  for (const o of comp) { const p = o.body.position; let dx = p.x - cx, dz = p.z - cz;
-    // the air is full (thousands already flying): the rest of the piece drops straight onto the pile
-    if (GIANT.fly.length >= gFlyMax()) { gFly(o, 0, 0, 0); GIANT.fly.pop(); gLand(o, rubbleAt(p.x, p.z)); continue; } const L = Math.hypot(dx, dz); if (L < .05) { const a = Math.random() * 6.283; dx = Math.cos(a); dz = Math.sin(a); } else { dx /= L; dz /= L; }
-    const sp = rand(.3, 1) * Math.min(9, .8 + 1.3 * Math.sqrt(p.y - y0));
-    gFly(o, dx * sp + rand(-.8, .8), rand(0, 1.2), dz * sp + rand(-.8, .8), [rand(-3, 3), rand(-3, 3), rand(-3, 3)]); }
-  GIANT.stats.crumbled = (GIANT.stats.crumbled || 0) + comp.length;
 }
 function gWakeNow(o, imp) {
   o.gq = false; if (o.gone) return;
@@ -163,14 +162,6 @@ function giantsTick() {
   gFlyTick(simTime - (GIANT.flyT || simTime)); GIANT.flyT = simTime;
   let n = 0;
   gDropCut(); xrayTick(); if (++GIANT.rn % 12 === 0) gRetire();
-  // Auto fits the budget to this device: it measures what a moving block really costs here (physics time per step,
-  // wherever the physics runs) and steers the budget toward 13 ms a step, 100 blocks at a time
-  if (GIANT.auto && GIANT.rn % 15 === 0 && liveLoad() > 200 && P.stat.lastMs > 0) {
-    const per = P.stat.lastMs / liveLoad(); megaPer = megaPer ? megaPer * .6 + per * .4 : per;
-    const want = megaAutoBudget();   // up gently (100 at a time), down fast (a slow step is a stutter the player can see)
-    if (want >= GIANT.bodyBudget + 100) { GIANT.bodyBudget += 100; gSetBudget(GIANT.bodyBudget); }
-    else if (want <= GIANT.bodyBudget - 100) { GIANT.bodyBudget = Math.max(want, Math.round(GIANT.bodyBudget * .75 / 100) * 100); gSetBudget(GIANT.bodyBudget); }
-  }
   while (GIANT.qi < GIANT.queue.length && n < GIANT.budget) { const e = GIANT.queue[GIANT.qi++]; if (e.o.gq) { gWakeNow(e.o, e.imp); n++; } }
   if (GIANT.qi >= GIANT.queue.length) { GIANT.queue = []; GIANT.qi = 0; }
   for (const s of GIANT.watch) {
@@ -195,7 +186,7 @@ function gChunkBlast() {
   }
 }
 // the budget governor: in a mega build past the device's live-body budget, extra detail (fracture chunks, shards) is skipped
-const liveLoad = () => Math.max(P.activeCount, P.stat.colliders || 0);   // awake blocks, counting every block of a falling section
+const liveLoad = () => P.activeCount;   // moving bodies: a loose block is one, and so is a whole falling section
 const gOverBudget = () => GIANT.on && !GIANT.slowmo && liveLoad() > GIANT.bodyBudget;
 // ---- ballistic debris: gravity, spin and the ground, but no block-to-block collisions. Used only past the body
 // budget, for blocks a blast throws hard (they're in the air among thousands of others, where nobody can tell).
@@ -207,7 +198,7 @@ function gFly(o, vx, vy, vz, w) {
   if (o.dormant) unDormant(o); else if (o.body.inWorld) o.body.detach();
   o.gq = false; o.glive = true; o.gmoved = true; gDetach(o); o.gsup = o.gdep = o.gnb = undefined;
   const sp = Math.hypot(vx, vy, vz), k = sp > 60 ? 60 / sp : 1;   // the same speed cap as real bodies (well, close)
-  o.fly = { v: new V3(vx * k, vy * k, vz * k), w: w || [0, 0, 0], h: o.body.boundingRadius * .75 };
+  o.fly = { v: new V3(vx * k, vy * k, vz * k), w: w || [0, 0, 0], h: o.body.boundingRadius * .75, hy: o.body.shape.kind === 'box' ? o.body.shape.hy : o.body.boundingRadius * .75 };
   GIANT.fly.push(o); GIANT.stats.flown = (GIANT.stats.flown || 0) + 1;
 }
 // how many blocks may be in the air at once (each costs a little every frame, on the main thread)
@@ -215,21 +206,26 @@ const gFlyMax = () => clamp(GIANT.bodyBudget * 4, 2500, 8000);
 const REPOSE = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const _fq = new THREE.Quaternion(), _fe = new THREE.Quaternion(), _feu = new THREE.Euler();
 // landed: settle on top of the pile, raise the pile, and rest like any other block
-function gLand(o, floor) {
+// (on: the standing block it came down on, when that is somewhere inside the structure rather than on top of a pile)
+function gLand(o, floor, on) {
   const f = o.fly, p = o.body.position, q = o.body.quaternion;
   const s = o.body.shape, cube = s.kind === 'box' && Math.max(s.hx, s.hy, s.hz) <= .5;
   // piles slump: a block landing on a spot more than a block higher than the ground beside it rolls down to there
-  for (let i = 0; i < 4; i++) { let bx = 0, bz = 0, low = floor - 1.2;
+  if (!on) for (let i = 0; i < 4; i++) { let bx = 0, bz = 0, low = floor - 1.2;
     for (const [ax, az] of REPOSE) { const h = rubbleAt(p.x + ax, p.z + az); if (h < low) { low = h; bx = ax; bz = az; } }
     if (!bx && !bz) break; p.x += bx; p.z += bz; floor = low; }
   o.body.velocity.set(0, 0, 0); o.fly = null; o.glive = false; o.gaway = true;
   if (cube) {   // lands square in its cell, and joins the support graph on top of whatever is there: if that goes, it falls
-    const k = rkey(p.x, p.z), top = RTOP.get(k), under = top && !top.gone && !top.fly && top.gdep ? top : null;
-    p.x = Math.floor(p.x) + .5; p.z = Math.floor(p.z) + .5; p.y = floor + s.hy + .002; if (Math.random() < .5) q.set(0, 0, 0, 1); else q.set(0, Math.SQRT1_2, 0, Math.SQRT1_2);
+    const k = rkey(p.x, p.z), top = RTOP.get(k), under = on && on.gdep ? on : top && !top.gone && !top.fly && top.gdep ? top : null;
+    const os = on && on.body.shape, grid = os && os.kind === 'box' && Math.max(os.hx, os.hz) <= .5;   // square on the block it landed on
+    p.x = grid ? on.body.position.x : Math.floor(p.x) + .5; p.z = grid ? on.body.position.z : Math.floor(p.z) + .5; p.y = floor + s.hy + .002; if (Math.random() < .5) q.set(0, 0, 0, 1); else q.set(0, Math.SQRT1_2, 0, Math.SQRT1_2);
     o.gmoved = false; makeDormant(o);
-    o.gA = o.aabb; o.gsup = under ? [under] : []; if (under) under.gdep.push(o); o.gdep = []; o.gnb = []; o.gground = !under; o.gexp = true; o.gtop = [k];
-    RTOP.set(k, o); RUBBLE.set(k, floor + 2 * s.hy + .002);
-  } else { p.y = floor + f.h; const yaw = Math.random() * 6.283; q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)); RUBBLE.set(rkey(p.x, p.z), floor + f.h * 1.3); makeDormant(o); }
+    o.gA = o.aabb; o.gsup = under ? [under] : []; if (under) under.gdep.push(o); o.gdep = []; o.gnb = []; o.gground = !under; o.gexp = true; o.gtop = undefined;
+    // it is solid to later debris, like the structure
+    const a = o.gA; for (let x = Math.floor(a.lowerBound.x); x <= Math.floor(a.upperBound.x); x++) for (let y = Math.floor(a.lowerBound.y); y <= Math.floor(a.upperBound.y); y++)
+      for (let z = Math.floor(a.lowerBound.z); z <= Math.floor(a.upperBound.z); z++) { const ck = gkey(x, y, z); let c = GCELL.get(ck); if (!c) GCELL.set(ck, c = []); c.push(o); }
+    const h = floor + 2 * s.hy + .002; if (h > (RUBBLE.get(k) || 0)) { RTOP.set(k, o); RUBBLE.set(k, h); o.gtop = [k]; }   // the pile's new top (unless it landed under an overhang)
+  } else { p.y = floor + f.h; const yaw = Math.random() * 6.283; q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)); const k = rkey(p.x, p.z); RUBBLE.set(k, Math.max(RUBBLE.get(k) || 0, floor + f.h * 1.3)); makeDormant(o); }
   if (Math.random() < .25) dustPuff(o, 8);
   o.mdirty = true;
 }
@@ -243,7 +239,13 @@ function gFlyTick(dt) {
     // back and drops. A block that starts out inside a column passes through until it comes out.
     f.v.y += -20 * dt;
     const k0 = rkey(p.x, p.z), inside = p.y - f.h < (RUBBLE.get(k0) || 0) - .4; let nx = p.x + f.v.x * dt, nz = p.z + f.v.z * dt;
-    if (!inside && rkey(nx, nz) !== k0 && p.y - f.h < rubbleAt(nx, nz) - .4) { f.v.x *= -.25; f.v.z *= -.25; nx = p.x; nz = p.z; }
+    // standing blocks are solid, exactly where they stand: debris bounces off them and drops, and never passes through
+    const L = Math.hypot(f.v.x, f.v.z) || 1, ax = f.v.x / L * f.h, az = f.v.z / L * f.h;
+    if (gSolidAt(nx + ax, p.y, nz + az, o) || (!inside && rkey(nx, nz) !== k0 && p.y - f.h < rubbleAt(nx, nz) - .4)) { f.v.x *= -.25; f.v.z *= -.25; nx = p.x; nz = p.z; }
+    if (f.v.y > 0 && gSolidAt(nx, p.y + f.hy + f.v.y * dt, nz, o)) f.v.y = 0;   // and a ceiling stops it
+    // coming down on a standing block (in a crater, on a ledge, on a floor inside a tower): it stays there
+    const on = f.v.y < 0 && gSolidAt(nx, p.y - f.hy - .03 + f.v.y * dt, nz, o);
+    if (on) { p.x = nx; p.z = nz; gLand(o, on.gA.upperBound.y, on); continue; }
     p.x = nx; p.y += f.v.y * dt; p.z = nz;
     _fq.set(q.x, q.y, q.z, q.w); _fe.setFromEuler(_feu.set(f.w[0] * dt, f.w[1] * dt, f.w[2] * dt)); _fq.multiply(_fe); q.set(_fq.x, _fq.y, _fq.z, _fq.w);
     o.body.velocity.copy(f.v); o.mdirty = true;
@@ -278,7 +280,17 @@ function gBlast(q, vx, vy, vz, w) {
   // past the body budget, the extra blocks a blast throws fly as ballistic debris instead of joining the physics
   if (!GIANT.slowmo && liveLoad() + GIANT.blast > GIANT.bodyBudget) {
     if (GIANT.fly.length >= gFlyMax()) { GIANT.stats.skipped++; return false; }   // the air is full: this blast has thrown all it can
-    gFly(q, vx / q.body.mass, vy / q.body.mass, vz / q.body.mass, w); return false;
+    // A blast outside a wall pushes the wall's blocks INTO the wall. Real bodies are stopped by the blocks behind and
+    // spall off the face that was hit; ballistic debris must do the same, not sail through and out the far side.
+    // So each part of the push that drives into a standing neighbour rebounds (weakly), and a block with no open way
+    // out stays where it is.
+    const m = q.body.mass, p = q.body.position, v = [vx / m, vy / m, vz / m];
+    if (q.gsup) {
+      for (let i = 0; i < 3; i++) { if (Math.abs(v[i]) < .5) continue; const s = Math.sign(v[i]); if (gSolidAt(p.x + (i === 0 ? s : 0), p.y + (i === 1 ? s : 0), p.z + (i === 2 ? s : 0), q)) v[i] *= -.4; }
+      const sp = Math.hypot(v[0], v[1], v[2]);
+      if (sp < G_DV || gSolidAt(p.x + v[0] / sp, p.y + v[1] / sp, p.z + v[2] / sp, q)) { GIANT.stats.skipped++; return false; }
+    }
+    gFly(q, v[0], v[1], v[2], w); return false;
   }
   if (rubble) { GIANT.blast++; return true; }
   if (GIANT.blast < GIANT.blastBudget) { GIANT.blast++; gWakeNow(q, null); GIANT.thrown.push(q); return true; }

@@ -6,13 +6,11 @@ const MEGA_MODES = [['auto', 'Auto'], ['smooth', 'Smooth'], ['balanced', 'Balanc
 function megaRanked() { return (typeof chal !== 'undefined' && !!chal) || (typeof eng !== 'undefined' && !!eng); }
 function megaMode() { return megaRanked() ? 'auto' : SAVE.megaMode || 'auto'; }
 // live bodies a device can carry smoothly, from its cores and memory (Mega Lab measured ~10 µs per body per step)
-// Auto starts from a guess (cores and memory) and then learns: megaPer is the measured physics cost of one moving
-// block per step on this device (ms), remembered between visits, and the budget is what fits in 13 ms a step
-let megaPer = SAVE.megaPer > 0 ? SAVE.megaPer : 0;
+// Auto is one fixed number for the device. (v0.19.2 re-measured it while you played and cut it as low as 400, which on
+// a phone turned most of a collapse into scripted debris. A steady budget and real physics look better than a tuned one.)
 function megaAutoBudget() {
-  if (megaPer > 0) return clamp(Math.round(13 / megaPer / 100) * 100, 400, 3000);
   const c = navigator.hardwareConcurrency || 4, m = navigator.deviceMemory || 4;
-  return c >= 8 && m >= 6 ? 1500 : c >= 6 ? 1200 : c >= 4 ? 1000 : 700;
+  return c >= 8 && m >= 6 ? 2200 : c >= 6 ? 1600 : c >= 4 ? 1200 : 800;
 }
 function megaBudget() { const m = megaMode(); return m === 'smooth' ? 800 : m === 'balanced' ? 1500 : megaAutoBudget(); }
 // "max" = the classic path: every block simulated, no shortcuts (slow on huge builds, the most detail)
@@ -69,9 +67,9 @@ function megaSettingsSection(B, lab) {
   const note = t => B.insertAdjacentHTML('beforeend', `<div class="sub" style="margin:0 2px">${t}</div>`);
   seg(MEGA_MODES, SAVE.megaMode || 'auto', k => { SAVE.megaMode = k; persist(); GIANT.dirty = true; logAct('mega ' + k); openSettings(); });
   const m = SAVE.megaMode || 'auto';
-  note({ auto: `Builds over 1,500 blocks only wake what a hit can move. Fits itself to this device: about ${megaAutoBudget()} moving blocks before detail drops${megaPer ? '' : ' (it tunes this as you play)'}.`,
-    smooth: 'Never stutters: up to 800 moving blocks, then extra debris flies without colliding and landing pieces stay together.',
-    balanced: 'Up to 1,500 moving blocks before detail drops. Good for most phones from the last few years.',
+  note({ auto: `Builds over 1,500 blocks only wake what a hit can move. This device: up to ${megaAutoBudget()} moving pieces at once; past that, extra blast debris flies without colliding.`,
+    smooth: 'The lightest setting: up to 800 moving pieces at once, then extra blast debris flies without colliding.',
+    balanced: 'Up to 1,500 moving pieces at once. Good for most phones from the last few years.',
     max: 'Classic physics: every block simulated, every time. The most detail, but huge builds can slow to a crawl.' }[m]);
   if (m !== 'max') {
     seg([['realtime', 'Stay real-time'], ['slowmo', 'Slow motion']], SAVE.megaOver || 'realtime', k => { SAVE.megaOver = k; persist(); GIANT.dirty = true; openSettings(); });

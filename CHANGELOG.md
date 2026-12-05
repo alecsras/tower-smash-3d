@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.3 — Bombs damage what they hit again
+
+0.19.2 made mega builds worse to play: a bomb on one side of a build could blow out the other side. Three of its changes caused that, and all three are undone:
+
+- **Collapses are never scripted.** 0.19.2 turned any cut-off piece that didn't fit the budget into loose debris thrown outward from the piece's middle, so a tower hit on one side burst open on the side nobody touched. Every cut-off piece falls as a real rigid section in the physics world again, however big it is.
+- **The budget counts moving pieces again, and stays put.** 0.19.2 counted every block inside a falling section and let Auto cut the budget as low as 400 on a slow device, so after the first hit almost everything a bomb threw became non-colliding debris. A falling section is one piece again, and Auto is one fixed number for the device (800 to 2,200), as in 0.19.1.
+- **Flying debris can't pass through anything that is still standing.** Past the budget, a blast's extra blocks fly without colliding with each other (as before 0.19.2), but 0.19.2 let a block that started inside a wall travel straight through the build and out the far side. Now every block still in place is solid to them: a block the blast drives into the build rebounds off it and spalls off the face that was hit, debris in flight bounces off walls and ceilings, and it lands on whatever is under it, including ledges, craters and floors inside a tower. Measured on the solid 50,653-block Monolith with no budget at all: 0 blocks pass through a standing block (0.19.2: over 200 in one blast), and the far half of the cube is untouched.
+
+Kept from 0.19.2, because they fix real bugs without changing how a hit behaves: the earthquake that no longer wakes every block, momentum handed to a block a cannonball knocks loose, buried blocks staying out of the physics world, the fresh physics world on clear, sections and rubble that settle, the Build-mode fixes, the toppled counter, and glass that only wakes what is near it.
+
 ## 0.19.2 — Mega builds: second review
 
 A full re-check of mega builds: every weapon fired at Mega City and Monolith, earthquakes, tornadoes, Build mode mid-collapse, Rebuild, replays and every Mega setting, with the phone-style background physics and a slowed-down CPU. No errors remained from 0.19.1, but the review found these and fixed them:

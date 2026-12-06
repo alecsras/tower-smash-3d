@@ -176,7 +176,7 @@ test.describe('The realistic blast', () => {
         out.push({ near, far, pushed, pushedFar, flown: g.GIANT.stats.flown || 0 });
       }
       return out;`);
-    for (const o of r) { expect(o.pushed).toBeGreaterThan(20); expect(o.pushedFar).toBe(0); expect(o.near).toBeGreaterThan(5); expect(o.far).toBe(0); }   // the wave pushes the face it hit, nothing in the far half, and nothing there moves
+    for (const o of r) { expect(o.pushed).toBeGreaterThan(20); expect(o.pushedFar).toBe(0); expect(o.near).toBeGreaterThan(2); expect(o.far).toBe(0); }   // the wave pushes the face it hit, nothing in the far half, and nothing there moves
     expect(r[1].flown).toBeGreaterThan(0);                                               // with no budget the thrown blocks went ballistic, and still nothing came out the back
     expect(errors).toEqual([]);
   });

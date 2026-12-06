@@ -42,34 +42,76 @@ function footAim() {
 }
 
 // ---------- the character you see ----------
-// A blocky figure, feet at the group's origin, facing -z. def: { build, colours: { skin, top, legs, accent } } (the
-// character creator adds head, face, hair and pack).
+// A blocky figure, feet at the group's origin, facing -z, built from the character's parts (see FOOT_PARTS in the
+// character creator): build, head, face, hair or hat, pack, and four colours.
 const FOOT_DEF = { name: 'Rook', build: 'regular', head: 'cube', face: 'grin', hair: 'hardhat', pack: 'belt', skin: 0xe0a877, top: 0xf2762e, legs: 0x2f3b52, accent: 0xffd23f };
-function footRig(def = FOOT_DEF) {
-  const g = new THREE.Group(), box = (w, h, d, col, o = {}) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), stdMat(col, { roughness: .7, ...o })); m.castShadow = true; return m; };
+const FOOT_HEADS = { cube: [.36, .36, .36], round: [.4, .4, .4], tall: [.32, .46, .32], wide: [.48, .32, .36] };
+function footFaceTex(face) {
+  return canvasTex(64, 64, c => {
+    const eye = (x, y, w = 9, h = 11, col = '#1c2230') => { c.fillStyle = col; c.fillRect(x - w / 2, y - h / 2, w, h); };
+    c.lineCap = 'round'; c.strokeStyle = '#1c2230'; c.lineWidth = 4;
+    if (face === 'shades') { c.fillStyle = '#12161f'; c.fillRect(8, 20, 48, 13); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(13, 22, 9, 3); c.fillRect(38, 22, 9, 3); }
+    else if (face === 'visor') { c.fillStyle = '#39d0e6'; c.fillRect(6, 17, 52, 17); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(10, 20, 18, 4); }
+    else if (face === 'robot') { eye(20, 26, 12, 12, '#39d0e6'); eye(44, 26, 12, 12, '#39d0e6'); }
+    else if (face === 'patch') { eye(20, 26, 15, 15, '#12161f'); c.beginPath(); c.moveTo(0, 14); c.lineTo(64, 22); c.stroke(); eye(44, 26); }
+    else { eye(20, 26); eye(44, 26); if (face === 'serious') { c.beginPath(); c.moveTo(12, 15); c.lineTo(27, 19); c.moveTo(52, 15); c.lineTo(37, 19); c.stroke(); } }
+    c.beginPath();
+    if (face === 'grin') { c.arc(32, 40, 13, .15 * Math.PI, .85 * Math.PI); c.stroke(); }
+    else if (face === 'serious' || face === 'patch' || face === 'shades') { c.moveTo(22, 48); c.lineTo(42, 48); c.stroke(); }
+    else if (face === 'moustache') { c.strokeStyle = '#4a2f1a'; c.lineWidth = 7; c.arc(23, 47, 9, 1.1 * Math.PI, 1.95 * Math.PI); c.stroke(); c.beginPath(); c.arc(41, 47, 9, 1.05 * Math.PI, 1.9 * Math.PI); c.stroke(); }
+    else if (face === 'robot') { c.lineWidth = 2; for (let x = 20; x <= 44; x += 6) { c.moveTo(x, 43); c.lineTo(x, 53); } c.rect(18, 43, 28, 10); c.stroke(); }
+    else if (face === 'plain') { c.arc(32, 44, 8, .2 * Math.PI, .8 * Math.PI); c.stroke(); }
+  });
+}
+function footRig(def0 = FOOT_DEF) {
+  const def = { ...FOOT_DEF, ...def0 }, g = new THREE.Group();
+  const mat = (col, o = {}) => stdMat(col, { roughness: .7, ...o }), mesh = (geo, col, o) => { const m = new THREE.Mesh(geo, mat(col, o)); m.castShadow = true; return m; };
+  const box = (w, h, d, col, o) => mesh(new THREE.BoxGeometry(w, h, d), col, o);
   const wide = def.build === 'stocky' ? 1.22 : def.build === 'slim' ? .86 : 1, tall = def.build === 'tall' ? 1.08 : def.build === 'stocky' ? .96 : 1;
-  const hip = .78 * tall, sh = 1.36 * tall;
-  const torso = box(.5 * wide, sh - hip + .04, .28 * wide, def.top); torso.position.y = (hip + sh) / 2; g.add(torso);
-  const head = new THREE.Group(); head.position.y = sh + .06; g.add(head);
-  const skull = box(.36, .36, .36, def.skin); skull.position.y = .18; head.add(skull);
+  const hip = .78 * tall, sh = 1.36 * tall, tw = .5 * wide, td = .28 * wide;
+  const torso = new THREE.Group(); torso.position.y = hip; g.add(torso);   // (pivots at the hips, so it can lean into a run)
+  const chest = box(tw, sh - hip + .04, td, def.top); chest.position.y = (sh - hip) / 2; torso.add(chest);
+  // head
+  const [hw, hh, hd] = FOOT_HEADS[def.head] || FOOT_HEADS.cube, head = new THREE.Group(); head.position.y = sh + .06; g.add(head);
+  const skull = def.head === 'round' ? mesh(new THREE.SphereGeometry(hw / 2, 18, 14), def.skin) : box(hw, hh, hd, def.skin); skull.position.y = hh / 2; head.add(skull);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(hw * .92, hh * .92), new THREE.MeshBasicMaterial({ map: footFaceTex(def.face), transparent: true, depthWrite: false }));
+  face.position.set(0, hh / 2, -(hd / 2 + (def.head === 'round' ? .012 : .004))); face.rotation.y = Math.PI; head.add(face);
+  // hair or hat (accent colour)
+  const A = def.accent, top = hh, put = (m, x, y, z) => { m.position.set(x, y, z); head.add(m); return m; };
+  if (def.hair === 'short') { put(box(hw + .04, .1, hd + .04, A), 0, top + .03, 0); put(box(hw + .04, hh * .45, .05, A), 0, top - hh * .2, hd / 2 + .01); }
+  else if (def.hair === 'spiky') { for (let i = 0; i < 5; i++) put(mesh(new THREE.ConeGeometry(.07, .2, 6), A), (i - 2) * hw * .2, top + .08, (i % 2 ? .06 : -.05)); put(box(hw + .03, .05, hd + .03, A), 0, top + .01, 0); }
+  else if (def.hair === 'long') { put(box(hw + .05, .1, hd + .05, A), 0, top + .03, 0); put(box(hw + .05, hh + .3, .07, A), 0, top - (hh + .3) / 2 + .06, hd / 2 + .02); }
+  else if (def.hair === 'bun') { put(box(hw + .04, .08, hd + .04, A), 0, top + .02, 0); put(mesh(new THREE.SphereGeometry(.11, 12, 10), A), 0, top + .06, hd / 2 - .02); }
+  else if (def.hair === 'hardhat') { const dome = put(mesh(new THREE.SphereGeometry(Math.max(hw, hd) * .62, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), A, { roughness: .4 }), 0, top - .04, 0); dome.scale.y = .8; put(mesh(new THREE.CylinderGeometry(Math.max(hw, hd) * .78, Math.max(hw, hd) * .78, .03, 18), A, { roughness: .4 }), 0, top - .03, -.04); }
+  else if (def.hair === 'cap') { put(box(hw + .04, .12, hd + .04, A), 0, top + .03, 0); put(box(hw * .8, .03, .18, A), 0, top - .02, -(hd / 2 + .1)); }
+  else if (def.hair === 'beanie') { const b = put(mesh(new THREE.SphereGeometry(Math.max(hw, hd) * .6, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), A), 0, top - .08, 0); b.scale.y = 1.15; put(mesh(new THREE.SphereGeometry(.06, 8, 8), 0xf4f1e8), 0, top + .2, 0); }
+  else if (def.hair === 'helmet') { put(box(hw + .08, hh * .62, hd + .08, A, { metalness: .5, roughness: .4 }), 0, top - hh * .25, .02); put(box(hw + .1, .05, .04, 0x23262d), 0, top - hh * .55, -(hd / 2 + .04)); }
+  else if (def.hair === 'crown') { put(mesh(new THREE.CylinderGeometry(hw * .5, hw * .5, .1, 12, 1, true), 0xffd23f, { metalness: .8, roughness: .3, side: THREE.DoubleSide }), 0, top + .05, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; put(mesh(new THREE.ConeGeometry(.045, .12, 4), 0xffd23f, { metalness: .8, roughness: .3 }), Math.cos(a) * hw * .5, top + .15, Math.sin(a) * hw * .5); } }
+  // pack, on the back (+z)
+  const back = (m, x, y, z) => { m.position.set(x, y, z); torso.add(m); return m; }, mid = (sh - hip) / 2;
+  if (def.pack === 'backpack') { back(box(tw * .8, (sh - hip) * .75, .18, A), 0, mid, td / 2 + .09); back(box(tw * .5, .14, .08, 0x23262d), 0, mid - .12, td / 2 + .2); }
+  else if (def.pack === 'belt') { back(box(tw + .05, .09, td + .05, 0x5a3b1c), 0, .06, 0); back(box(.12, .14, .08, 0x8a5a2b), -tw * .32, .02, -(td / 2 + .04)); back(box(.1, .12, .08, 0x8a5a2b), tw * .34, .02, td / 2 + .04); }
+  else if (def.pack === 'tank') { for (const x of [-.1, .1]) { back(mesh(new THREE.CylinderGeometry(.075, .075, (sh - hip) * .8, 10), 0x8b939c, { metalness: .6, roughness: .35 }), x, mid, td / 2 + .08); back(mesh(new THREE.SphereGeometry(.075, 10, 8), A), x, mid + (sh - hip) * .4, td / 2 + .08); } }
+  else if (def.pack === 'cape') { const c = back(box(tw * 1.05, sh - hip + .35, .03, A), 0, mid - .15, td / 2 + .06); c.rotation.x = .12; }
+  // arms and legs, each on a pivot at the shoulder or hip
   const limb = (x, y, w, len, col, tip) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); const m = box(w, len, w, col); m.position.y = -len / 2; pv.add(m);
-    if (tip != null) { const t = box(w * 1.06, w * .9, w * 1.06, tip); t.position.y = -len + w * .3; pv.add(t); } g.add(pv); return pv; };
-  const armL = limb(-.25 * wide - .09, sh - .04, .15, .58 * tall, def.top, def.skin), armR = limb(.25 * wide + .09, sh - .04, .15, .58 * tall, def.top, def.skin);
+    const t = box(w * 1.06, w * .9, w * 1.06, tip); t.position.y = -len + w * .3; pv.add(t); g.add(pv); return pv; };
+  const armL = limb(-tw / 2 - .09, sh - .04, .15, .58 * tall, def.top, def.skin), armR = limb(tw / 2 + .09, sh - .04, .15, .58 * tall, def.top, def.skin);
   const legL = limb(-.13 * wide, hip, .19, hip, def.legs, 0x23262d), legR = limb(.13 * wide, hip, .19, hip, def.legs, 0x23262d);
   // the hammer, held in the right hand (shown while slot 1 is selected)
-  const ham = new THREE.Group(); { const h = new THREE.Mesh(new THREE.CylinderGeometry(.03, .035, .85, 8), stdMat(0x8a5a2b)); h.position.y = .2; ham.add(h);
-    const hd = box(.34, .2, .2, 0x5b6470, { metalness: .7, roughness: .35 }); hd.position.y = .62; ham.add(hd); }
+  const ham = new THREE.Group(); { const h = mesh(new THREE.CylinderGeometry(.03, .035, .85, 8), 0x8a5a2b); h.position.y = .2; ham.add(h);
+    const hd2 = box(.34, .2, .2, 0x5b6470, { metalness: .7, roughness: .35 }); hd2.position.y = .62; ham.add(hd2); }
   ham.position.y = -.56 * tall; ham.rotation.x = -Math.PI / 2; armR.add(ham);
   return { g, torso, head, armL, armR, legL, legR, ham, def, phase: 0, lean: 0 };
 }
-function footRigDrop(r) { if (!r) return; scene.remove(r.g); r.g.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
+function footRigDrop(r) { if (!r) return; if (r.g.parent) r.g.parent.remove(r.g); r.g.traverse(m => { if (m.geometry) m.geometry.dispose(); if (m.material) { if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }); }
 function footAnimate(dt, speed, air) {
   const r = foot.rig, k = Math.min(1, speed / FOOT.WALK), run = Math.min(1, Math.max(0, (speed - FOOT.WALK) / (FOOT.RUN - FOOT.WALK)));
   r.phase += dt * (5.5 + 4.5 * run) * (speed > .3 ? 1 : 0);
   const sw = air ? .35 : Math.sin(r.phase) * (.75 + .25 * run) * k;
   r.legL.rotation.x = sw; r.legR.rotation.x = air ? -.5 : -sw;
   r.armL.rotation.x = air ? -2.4 : -sw * .8; let armR = air ? -2.4 : sw * .8;
-  r.lean += ((air ? 0 : .22 * run) - r.lean) * Math.min(1, dt * 10); r.torso.rotation.x = -r.lean; r.head.position.z = -r.lean * .25;
+  r.lean += ((air ? 0 : .22 * run) - r.lean) * Math.min(1, dt * 10); r.torso.rotation.x = -r.lean; r.head.position.z = -r.lean * .5; r.armL.position.z = r.armR.position.z = -r.lean * .45;
   r.g.position.y = foot.ry + (air ? 0 : Math.abs(Math.sin(r.phase)) * .05 * k);
   // the right arm: carrying the hammer, swinging it, or throwing
   const a = foot.act, ham = footSlots()[foot.slot] === 'hammer'; r.ham.visible = ham && !foot.fp;
@@ -90,7 +132,7 @@ function footStart() {
   if (foot) return true;
   if (!footCan()) { toast('Walk in from Free Play, in Smash mode', 'warn'); return false; }
   const [sx, sz] = footDoor();
-  foot = { yaw: 0, pitch: -.08, fp: !!footSave().fp, pos: V(sx, 0, sz), ry: 0, start: V(sx, 0, sz), slot: 0, dist: FOOT.BOOM, keys: {}, stick: null, look: null, pad: V(0, 0, 0), jump: false, hold: 0, act: null, speed: 0, face: 0,
+  foot = { yaw: 0, pitch: -.08, fp: !!footSave().fp, pos: V(sx, 0, sz), ry: 0, start: V(sx, 0, sz), slot: 0, dist: FOOT.BOOM, keys: {}, stick: null, look: null, pad: V(0, 0, 0), jump: false, hold: 0, act: null, speed: 0, face: 0, stride: 0, fell: 0, wasAir: false, held: null, heldKey: null, cost: { ms: 0, n: 0 },
     rig: footRig(footChar()), saved: { theta: cam.tTheta, el: cam.tEl, r: cam.tR, target: cam.target.clone() } };
   scene.add(foot.rig.g); foot.rig.g.position.copy(foot.pos);
   P.chrStart(sx, FOOT.HH + FOOT.R + .05, sz, FOOT.R, FOOT.HH);
@@ -103,12 +145,11 @@ function footStart() {
 function footEnd() {
   if (!foot) return;
   const f = foot; foot = null;
-  P.chrEnd(); footRigDrop(f.rig); if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
-  document.body.classList.remove('foot'); footClosePick();
+  P.chrEnd(); if (f.held && f.held.parent) f.held.parent.remove(f.held); footRigDrop(f.rig); if (document.pointerLockElement) try { document.exitPointerLock(); } catch (e) {}
+  document.body.classList.remove('foot'); footClosePick(); footMakerClose();
   cam.tTheta = cam.theta = f.saved.theta; cam.tEl = cam.el = f.saved.el; cam.tR = cam.r = f.saved.r; cam.target.copy(f.saved.target); cam.tTarget = null;
   camera.up.set(0, 1, 0); logAct('foot end'); if (mode === 'throw') buildUI(); updateDetonate();
 }
-function footChar() { return FOOT_DEF; }   // (the character creator replaces this with the active saved character)
 
 // ---------- every frame ----------
 // before the physics: tell the engine where the character wants to go and where the camera would like to sit
@@ -138,7 +179,12 @@ function footPost(dt) {
   if (want != null) { let d = want - f.face; d = Math.atan2(Math.sin(d), Math.cos(d)); f.face += d * Math.min(1, dt * 14); }
   f.rig.g.position.set(f.pos.x, f.ry, f.pos.z); f.rig.g.rotation.y = f.face; f.rig.g.visible = !f.fp;
   if (f.act) { f.act.t += dt; if (f.act.kind === 'swing' && !f.act.done && f.act.t >= FOOT.HIT) { f.act.done = true; footHammerLand(); } if (f.act.t >= FOOT.SWING) f.act = null; }
-  footAnimate(dt, f.speed, !c.grounded && Math.abs(c.vy) > 1.5);
+  const air = !c.grounded && Math.abs(c.vy) > 1.5;
+  footAnimate(dt, f.speed, air); footHeldPlace();
+  // footsteps while moving on the ground, and a thump with dust on landing from a drop
+  if (c.grounded && f.speed > .5) { f.stride += dt * f.speed; if (f.stride > 1.9) { f.stride = 0; snd.place(); if (f.speed > FOOT.WALK + .5 && dustBudget > 0) spawnP(f.pos.x, f.ry + .05, f.pos.z, rand(-.6, .6), rand(.3, 1), rand(-.6, .6), .5, [.8, .76, .68], .12, -2, 0); } }
+  if (c.grounded && f.wasAir && f.fell < -9) { snd.thud(Math.min(1, -f.fell / 22)); shake = Math.max(shake, Math.min(.3, -f.fell / 80)); haptic(10); for (let i = 0; i < 6; i++) spawnP(f.pos.x, f.ry + .05, f.pos.z, rand(-2, 2), rand(.3, 1.2), rand(-2, 2), .55, [.8, .76, .68], .14, -2, 0); }
+  if (!c.grounded) f.fell = Math.min(f.fell, c.vy); else f.fell = 0; f.wasAir = !c.grounded;
   if (f.hold && footSlots()[f.slot] !== 'hammer') $('footCross').style.setProperty('--p', footCharge().toFixed(3)); else if (f.crossP) $('footCross').style.setProperty('--p', 0);
   f.crossP = !!f.hold;
 }
@@ -168,7 +214,24 @@ const footNear = (p, r) => !!foot && Math.abs(p.x - foot.pos.x) < r && Math.abs(
 
 // ---------- weapons in hand ----------
 const footCharge = () => { const t = clamp((performance.now() - foot.hold) / CHARGE_MS, 0, 1); return 1 - (1 - t) * (1 - t); };
-function footSelect(i) { if (!foot || i < 0 || i >= FOOT_SLOTS.length) return; foot.slot = i; foot.hold = 0; footHudSlots(); snd.tink(1); }
+function footSelect(i) { if (!foot || i < 0 || i >= FOOT_SLOTS.length) return; foot.slot = i; foot.hold = 0; footHudSlots(); footHeld(); snd.tink(1); }
+// what the character is carrying: the selected weapon, small, in its right hand (or at the bottom right of the view in first person)
+function footHeld() {
+  const f = foot; if (f.held) { if (f.held.parent) f.held.parent.remove(f.held); f.held = null; }
+  const key = footSlots()[f.slot]; f.heldKey = key; if (key === 'hammer') return;
+  try { f.held = makeProjMesh(key, .55); f.held.traverse(m => { m.castShadow = false; }); } catch (e) { f.held = null; return; }
+  f.held.userData.s = f.held.scale.x;
+}
+function footHeldPlace() {
+  const f = foot; if (f.heldKey !== footSlots()[f.slot]) footHeld();
+  if (!f.held) return;
+  const hide = f.act && f.act.kind === 'throw' && f.act.t > .12;   // it has just left the hand
+  if (f.fp) { if (f.held.parent !== scene) scene.add(f.held); const d = footDir(), up = V(0, 1, 0), rt = footRight();
+    const th = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * .9, hw = th * camera.aspect;   // half the view's height and width, 0.9 m out
+    f.held.position.copy(camera.position).addScaledVector(d, .9).addScaledVector(rt, hw * .58).addScaledVector(up, -th * (.5 + (f.hold ? footCharge() * .08 : 0))); f.held.scale.setScalar(f.held.userData.s * clamp(hw * .8, .1, .34)); }
+  else { if (f.held.parent !== f.rig.armR) { f.rig.armR.add(f.held); f.held.position.set(0, -.66, -.02); f.held.scale.setScalar(f.held.userData.s * .7); } }
+  f.held.visible = !hide;
+}
 // fire the selected slot at the crosshair. pw: 0..1 charge (a tap is 0.6)
 function footFire(pw = .6) {
   if (!foot || paused) return false;
@@ -233,6 +296,7 @@ addEventListener('keydown', e => {
   if (k >= '1' && k <= '6') { footSelect(+k - 1); return; }
   if (k === 'v') { footToggleCam(); return; }
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  if (k === ' ' && !e.repeat) foot.jump = true;   // (latched: a quick tap between two frames still jumps)
   foot.keys[k] = true;
 });
 addEventListener('keyup', e => { if (foot) foot.keys[e.key.toLowerCase()] = false; });
@@ -248,6 +312,7 @@ function footHud() {
     const btn = (id, icon, label, cls = 'iconbtn') => { const b = mkBtn(icon, '', null, { cls, aria: label, title: label }); b.id = id; h.appendChild(b); return b; };
     btn('footLeave', 'LogOut', 'Leave: back to Free Play').onclick = footEnd;
     btn('footCam', 'Eye', 'Switch between first and third person').onclick = footToggleCam;
+    btn('footWho', 'UserRound', 'Your character: change how it looks').onclick = () => footMaker();
     const jump = btn('footJump', 'ArrowBigUp', 'Jump', 'footbtn'); jump.addEventListener('pointerdown', e => { e.preventDefault(); if (foot) foot.jump = true; });
     // Fire: press and hold to charge a throw; dragging while held still turns the view, so the right thumb never has to let go
     const fire = btn('footFire', 'Crosshair', 'Fire', 'footbtn'); let last = null;

@@ -51,14 +51,14 @@ function tick0(now) {
   }
   updateFields(n * STEP); prof('pre');
   if (dt > 0) {
-    if (foot) footPre();
+    if (foot) { const t0 = performance.now(); footPre(); foot.cost.ms += performance.now() - t0; }
     applied = P.advance(n, STEP, onHit);
     physAlpha = physAcc / STEP;
     if (!applied) for (const pb of P.awake()) if (pb.userData) pb.userData.mdirty = true;   // no new poses this frame: still re-blend
   }
   // game time follows the physics actually simulated, so fuses, debris lifetimes and breakage stay in step with
   // the blocks even when physics (in a worker, or on a busy phone) falls behind the screen
-  simTime += applied * STEP; if (foot) footPost(rawDt); prof('physics');
+  simTime += applied * STEP; if (foot) { const t0 = performance.now(); footPost(rawDt); foot.cost.ms += performance.now() - t0; foot.cost.n++; }   // (cost: what walking adds to a frame on the game side; the tests read it) prof('physics');
   if (applied) { processFractures(); billowDust(); }
   updateFire(); engTick(); prof('fx-logic');
   // events

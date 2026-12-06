@@ -29,3 +29,17 @@
 ## D-006: The player's shots pass through the character
 - Chosen: projectile colliders ignore the character's collision group, so a throw can never be stopped by, or lift, the character.
 - Reversible: yes
+
+## D-007: The engine's query index is refreshed only when it could be stale
+- Context: refreshing it every step cost 1.2 ms a step on Grand Castle and would cost several on a large world.
+- Chosen: at once when something is removed, within four steps when something is added, every other step while anything moves, never while the world is still.
+- Reversible: yes
+
+## D-008: Parts 1 and 2 were not released on their own
+- Context: CI takes about 70 minutes and parts 3 and 4 were ready before a 0.25.0 run could finish.
+- Chosen: one release, v0.26.0, with all four parts.
+
+## D-009: The On foot tile goes straight into play
+- Context: the spec had the tile open the creator.
+- Chosen: the tile walks in with the active character; the creator is one tap away on the character button. A new player has a ready-made character.
+- Reversible: yes

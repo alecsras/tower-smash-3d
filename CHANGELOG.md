@@ -1,8 +1,20 @@
 # Changelog
 
+## 0.26.0 — Your character
+
+Character mode, parts 3 and 4 of 4, and its first release: it includes 0.25.0 below.
+
+- **Character creator.** The character button (top right, while on foot) opens it. Characters are built from a build (4), a head (4), a face (8), hair or a hat (10), a pack (5) and four colours from a palette of 12. The character turns on a stand and changes with every tap; drag the stand to turn it yourself. "Surprise me" rolls a random one.
+- **Six saved characters.** Tap one to make it the character you play as. A new player starts with one ready-made character, Rook.
+- **The weapon in hand.** The selected weapon is carried in the character's right hand in third person and shown at the bottom right of the view in first person. The hammer shows while slot 1 is selected.
+- **Footsteps and landings.** Steps sound as the character moves; running kicks up dust; landing from a drop thumps, shakes the view a little and raises dust.
+- **Cost.** Measured on the test machine: the game side of walking takes about 0.1 ms a frame, and the character adds about 0.3 ms to a physics step on Grand Castle and about 0.2 ms walking on top of the Monolith. The engine refreshes its index of where things are only when something was added, removed or is moving, not every step.
+
+Fixed while testing: a quick tap of Space between two frames did not jump.
+
 ## 0.25.0 — On foot
 
-Character mode, parts 1 and 2 of 4: walk into any Free Play build as a character and take it apart at arm's length. The character creator and the polish pass come next.
+Character mode, parts 1 and 2 of 4: walk into any Free Play build as a character and take it apart at arm's length. Not released on its own; it shipped with 0.26.0.
 
 - **Walk in.** "Walk in" in the Smash row, or the "On foot" tile on the home screen. Works on the game's builds, your own, and mega builds. Leave with the button at the top right or Esc.
 - **Movement.** Walk 4.5 m/s, run 7.5 m/s, jump 1.4 m. The character walks up single blocks and over rubble without Jump, and a jump gets it onto a two-block wall (not a three-block one). Standing walls stop it and walking never moves a block. Small rubble is kicked aside.

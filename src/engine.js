@@ -89,7 +89,7 @@ export function createEngine(RAPIER) {
     if (d.gs != null) b.setGravityScale(d.gs);
     if (d.lockRot) b.lockRotations();
     const rb = world.createRigidBody(b), col = world.createCollider(collider(d), rb);
-    bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [v[0], v[1], v[2]]); fresh.add(id);
+    bodies.set(id, rb); byRb.set(rb.handle, id); byCol.set(col.handle, id); vel.set(id, [v[0], v[1], v[2]]); fresh.add(id); if (chrStale < 1) chrStale = 1;
     if (pin) pinned.add(id); else if (d.creep !== false) still.set(id, 0);
     return rb;
   }
@@ -179,6 +179,11 @@ export function createEngine(RAPIER) {
   // sends where it wants to go (chrSet); each step moves it there as far as the world allows and reports where it is.
   const CHR_JUMP = 7.4, CHR_STEP = 1.1, CHR_SKIN = .03;   // jump: about 1.4 m high under this world's gravity
   let chr = null;
+  // Only the character asks the world where things are, and refreshing that index walks every collider (2 ms for
+  // 12,000 of them), so it is refreshed only when it could be wrong: at once when something is removed, within four
+  // steps when something is added (new blocks join a couple of metres ahead of the character), every other step
+  // while anything is moving, and not at all while the world is still.
+  let chrQ = 0, chrStale = 2;   // steps since the last refresh; 0 fresh, 1 something was added, 2 refresh now
   function chrMake(x, y, z, r, hh) {
     chrDrop();
     const rb = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z));
@@ -187,7 +192,7 @@ export function createEngine(RAPIER) {
     ctl.enableAutostep(CHR_STEP, .25, true); ctl.enableSnapToGround(.35); ctl.setMaxSlopeClimbAngle(55 * Math.PI / 180); ctl.setMinSlopeSlideAngle(62 * Math.PI / 180);
     ctl.setApplyImpulsesToDynamicBodies(false);   // (it pushes rubble itself, in chrStep: the built-in push bulldozed whole walls, since blocks here are light)
     chr = { rb, col, ctl, r, hh, wx: 0, wz: 0, vy: 0, kx: 0, ky: 0, kz: 0, jump: 0, grounded: false, air: 0, p: [x, y, z] };
-    world.updateSceneQueries();
+    world.updateSceneQueries(); chrQ = 0; chrStale = 0;
   }
   function chrDrop() { if (!chr) return; try { world.removeCharacterController(chr.ctl); world.removeRigidBody(chr.rb); } catch (e) {} chr = null; }
   function chrStep(dt) {
@@ -232,9 +237,9 @@ export function createEngine(RAPIER) {
       if (bodies.has(id) || memberOf.has(id)) return;
       descOf.set(id, d); make(id, d, d.p, d.q, d.v, d.w, d.pinned, d.sleeping);
     },
-    group(gid, ids) { makeGroup(gid, ids); },
+    group(gid, ids) { chrStale = 2; makeGroup(gid, ids); },
     rm(id) {
-      solo(id);
+      chrStale = 2; solo(id);
       const rb = bodies.get(id); if (!rb) return; descOf.delete(id);
       const s = jointsOf.get(id); if (s) { for (const jid of [...s]) dropJoint(jid); jointsOf.delete(id); }
       byRb.delete(rb.handle); for (let i = 0; i < rb.numColliders(); i++) byCol.delete(rb.collider(i).handle);
@@ -341,7 +346,7 @@ export function createEngine(RAPIER) {
   function stepOnce(dt, hits) {
     world.timestep = dt;
     room = budget - active;
-    if (chr) chrStep(dt);
+    if (chr) { if (chrStale === 2 || (++chrQ >= 4 && chrStale === 1) || (chrQ >= 2 && active > 0)) { world.updateSceneQueries(); chrQ = 0; chrStale = 0; } chrStep(dt); }
     stepWorld(); fresh.clear();
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
@@ -412,8 +417,7 @@ export function createEngine(RAPIER) {
   function run(cmds) {
     const hits = []; let steps = 0, ms = 0; unpinnedOut = []; freedOut = []; pinnedOut.length = 0;
     for (const c of cmds) {
-      if (c[0] === 'step') { const t0 = performance.now(); if (chr) world.updateSceneQueries();   // (only the character asks the world where things are; once a batch is enough)
-        for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } ms += performance.now() - t0; }
+      if (c[0] === 'step') { const t0 = performance.now(); for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } ms += performance.now() - t0; }
       else { const f = ops[c[0]]; if (f) f(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]); }
     }
     const poses = new Float32Array(poseN * POSE); let k = 0;

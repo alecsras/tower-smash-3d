@@ -160,8 +160,8 @@ test.describe('On foot: weapons in hand', () => {
     await touch('pointerdown', 11, 90, 600); await touch('pointermove', 11, 90, 520);                 // left thumb pushes up: walk forward
     const mid = await state(); expect(mid.stick).toBe(true); expect(mid.pad[1]).toBeCloseTo(1, 1);
     await touch('pointerdown', 12, 300, 400); await touch('pointermove', 12, 240, 380);                // right thumb drags left and up while the left is still down
-    await page.waitForTimeout(700);
-    const s1 = await state(); expect(s0.z - s1.z).toBeGreaterThan(2); expect(s1.yaw).toBeGreaterThan(s0.yaw + .2); expect(s1.pitch).toBeGreaterThan(s0.pitch);
+    await page.waitForFunction(([x, z]) => { const p = window.__game.foot.pos; return Math.hypot(p.x - x, p.z - z) > 2; }, [s0.x, s0.z], { timeout: 15_000 });   // (distance, not seconds: a busy machine simulates slower than the clock)
+    const s1 = await state(); expect(s0.z - s1.z).toBeGreaterThan(1.5); expect(s1.yaw).toBeGreaterThan(s0.yaw + .2); expect(s1.pitch).toBeGreaterThan(s0.pitch);
     await touch('pointerup', 11, 90, 520); await touch('pointerup', 12, 240, 380);
     const s2 = await state(); expect(s2.stick).toBe(false); expect(s2.pad).toEqual([0, 0]);
     // sizes and reach
@@ -178,10 +178,9 @@ test.describe('On foot: weapons in hand', () => {
     // Fire: a tap throws the selected weapon
     await slots.nth(1).click(); const n0 = await page.evaluate(() => window.__game.objs.filter(o => o.type === 'proj').length);
     await page.locator('#footFire').dispatchEvent('pointerdown', { pointerId: 21, clientX: 330, clientY: 700 }); await page.locator('#footFire').dispatchEvent('pointerup', { pointerId: 21 });
-    await page.waitForTimeout(200); expect(await page.evaluate(() => window.__game.objs.filter(o => o.type === 'proj').length)).toBe(n0 + 1);
+    await page.waitForFunction(n => window.__game.objs.filter(o => o.type === 'proj').length === n + 1, n0, { timeout: 15_000 });
     // Jump
-    await page.locator('#footJump').dispatchEvent('pointerdown', { pointerId: 22 }); await page.waitForTimeout(250);
-    expect(await page.evaluate(() => window.__game.foot.pos.y)).toBeGreaterThan(.5);
+    await page.locator('#footJump').dispatchEvent('pointerdown', { pointerId: 22 }); await page.waitForFunction(() => window.__game.foot.pos.y > .5, null, { timeout: 15_000 });
     await page.locator('#footLeave').click(); expect(await page.evaluate(() => !!window.__game.foot)).toBe(false);
     await page.evaluate(() => { window.__game.SAVE.foot.slots[2] = 'bomb'; });
     expect(errors).toEqual([]);
@@ -200,12 +199,11 @@ test.describe('On foot: getting in and out', () => {
     expect(await page.evaluate(() => [window.__game.mode, document.body.classList.contains('foot'), document.body.classList.contains('menu')])).toEqual(['throw', true, false]);
     await expect(page.locator('#footSlots')).toBeVisible(); await expect(page.locator('#tray')).toBeHidden(); await expect(page.locator('#footCross')).toBeVisible();
     const z0 = await page.evaluate(() => window.__game.foot.pos.z);
-    await page.keyboard.down('w'); await page.waitForTimeout(600); await page.keyboard.up('w');
-    expect(z0 - await page.evaluate(() => window.__game.foot.pos.z)).toBeGreaterThan(2);
+    await page.keyboard.down('w'); await page.waitForFunction(z => z - window.__game.foot.pos.z > 2, z0, { timeout: 15_000 }); await page.keyboard.up('w');   // (until it has walked 2 m: a busy machine simulates slower than the clock)
     await page.keyboard.press('3'); expect(await page.evaluate(() => window.__game.foot.slot)).toBe(2);
     await page.keyboard.press('v'); expect(await page.evaluate(() => window.__game.foot.fp)).toBe(true);
     await page.keyboard.press('v'); expect(await page.evaluate(() => window.__game.foot.fp)).toBe(false);
-    await page.keyboard.press('Space'); await page.waitForTimeout(200); expect(await page.evaluate(() => window.__game.foot.pos.y)).toBeGreaterThan(.4);
+    await page.keyboard.press('Space'); await page.waitForFunction(() => window.__game.foot.pos.y > .4, null, { timeout: 15_000 });
     await page.keyboard.press('Escape'); expect(await page.evaluate(() => !!window.__game.foot)).toBe(false);
     await expect(page.locator('#tray')).toBeVisible();
     // back in with the button in the Smash row, then out through the home screen

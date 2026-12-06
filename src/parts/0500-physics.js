@@ -77,7 +77,7 @@ function deactivateCalm() {
   // (mega builds: pinned blocks stay in the world while a collapse is going. They cost almost nothing there, and
   // pulling thousands out at once, only to put them back as debris rolls near, made the physics stutter every second)
   for (const pb of [...P.bodies()]) { const o = pb.userData;
-    if (!o || o.type !== 'block' || o.gone || !pb.isSleeping() || o.bonds || pb.pinned) continue;
+    if (!o || o.type !== 'block' || o.gone || !pb.isSleeping() || o.bonds || pb.pinned || footNear(pb.position, 4)) continue;   // (never from under the character's feet)
     let near = false; forCells(pb.getAABB(), .3, k => { if (hot.has(k)) near = true; }); if (near) continue;
     pb.detach(); makeDormant(o); }
 }
@@ -85,6 +85,7 @@ function deactivateResting() {      // once everything has settled, send sleepin
   let left = GIANT.on ? 400 : Infinity;   // mega builds: a few hundred at a time (called once a second), never thousands in one frame
   for (const pb of [...P.bodies()]) { const o = pb.userData; if (o && o.type === 'block' && !o.gone && pb.isSleeping()) {
     if (left-- <= 0) break;
+    if (footNear(pb.position, 4)) continue;
     if (o.bonds && o.bonds.some(b => { const q = b.a === o ? b.b : b.a; return q && !q.gone && !q.dormant && !q.body.isSleeping(); })) continue;
     if (o.bonds) dropJointsOf(o); pb.detach(); makeDormant(o); } }
 }

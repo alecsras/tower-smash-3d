@@ -1,6 +1,7 @@
 // ================= camera =================
 const cam = { theta: -.55, el: .42, r: 27, tTheta: -.55, tEl: .42, tR: 27, target: new THREE.Vector3(0, 2.4, 0) };
 function applyCamera(dt) {
+  if (foot) { footCamera(dt); return; }   // on foot the camera belongs to the character
   const k = 1 - Math.pow(.0005, dt);
   if (cam.tTarget) { cam.target.lerp(cam.tTarget, k); if (cam.target.distanceTo(cam.tTarget) < .01) cam.tTarget = null; }
   cam.theta += (cam.tTheta - cam.theta) * k; cam.el += (cam.tEl - cam.el) * k; cam.r += (cam.tR - cam.r) * k;

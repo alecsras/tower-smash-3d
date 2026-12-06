@@ -556,7 +556,8 @@ function themeChips(cur, onPick) {
   return row;
 }
 function countOf(p) { if (p.count == null) { COUNTING = 0; p.build(); p.count = COUNTING; COUNTING = null; } return p.count; }
-function clearAll() { giantsReset(false, true); clearFields(); const big = objs.length > 3000; for (const o of objs) removeObj(o); giantsReset(false, true); P.reset(); if (big) recClear(); dormant.clear(); objs = []; placed = []; redoStack = []; clearGhost(); pendingBreak.clear(); pendingBoom = []; parts = []; }
+function clearAll() { giantsReset(false, true); clearFields(); const big = objs.length > 3000; for (const o of objs) removeObj(o); giantsReset(false, true); P.reset(); if (foot) foot.rehome = performance.now() + 350;   // (on foot: the build was replaced, so walk in again once the new one is up)
+  if (big) recClear(); dormant.clear(); objs = []; placed = []; redoStack = []; clearGhost(); pendingBreak.clear(); pendingBoom = []; parts = []; }
 function loadPreset(p) {
   clearAll(); setArena(p.arena || 10);
   buildTheme = SAVE.matTheme && SAVE.matTheme !== 'original' && !themeLocked(SAVE.matTheme) ? SAVE.matTheme : null;

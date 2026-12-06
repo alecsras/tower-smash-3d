@@ -127,6 +127,7 @@ function explode0(o, power = 1) {
   if (o.fire) { igniteNear(c, 5.5, 1); for (let i = 0; i < 60; i++) spawnP(c.x + rand(-2, 2), c.y + rand(0, 1), c.z + rand(-2, 2), rand(-3, 3), rand(2, 6), rand(-3, 3), rand(.6, 1.2), [1, rand(.3, .6), .05], rand(.4, .8), 1, 1, .9); }
 }
 function explodeAt(c, power = 1, style) {
+  footBlast(c, power);
   // bigger, more physical blast: reach grows with power, the push falls off smoothly with distance (much harder near
   // the centre), close blocks shatter, and the outer edge rattles and wakes things rather than hurling them
   // Destruction dials (×1 = the original numbers): power → push, radius → reach, lift → upward throw,

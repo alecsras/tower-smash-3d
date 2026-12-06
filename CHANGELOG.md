@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.25.0 — On foot
+
+Character mode, parts 1 and 2 of 4: walk into any Free Play build as a character and take it apart at arm's length. The character creator and the polish pass come next.
+
+- **Walk in.** "Walk in" in the Smash row, or the "On foot" tile on the home screen. Works on the game's builds, your own, and mega builds. Leave with the button at the top right or Esc.
+- **Movement.** Walk 4.5 m/s, run 7.5 m/s, jump 1.4 m. The character walks up single blocks and over rubble without Jump, and a jump gets it onto a two-block wall (not a three-block one). Standing walls stop it and walking never moves a block. Small rubble is kicked aside.
+- **Camera.** Third person over the right shoulder; it pulls in when something stands behind the character, so it never looks through a wall. One button (or V) switches to first person.
+- **Phone controls.** Left thumb: a move stick that appears where you touch. Right thumb: drag to look. Fire (hold to charge a throw; dragging while held still turns the view), Jump, and a row of six weapon slots.
+- **Desktop controls.** WASD or arrows, mouse look, Space, click to fire, 1 to 6, V, Esc. Shift walks.
+- **Weapons in hand.** Slot 1 is a sledgehammer. Slots 2 to 6 hold any weapon you have, including bombs designed in the Bomb Lab: tap the selected slot to change it. Throws leave the character's hand and land on the point under the crosshair. A placed charge goes on the surface under the crosshair within 5 m.
+- **Sledgehammer.** Reach 2.6 m. One swing breaks glass, ice, crystal and wood; brick takes 2, stone and marble 3, concrete 4, steel and obsidian 6; gold never breaks. A swing that does not break a block shoves it and its neighbours.
+- **Blasts knock the character back.** There is no health in this version.
+
+Under the hood: the physics engine gained a character controller (a capsule the game steers), and the player's own shots pass through the character.
+
 ## 0.24.0 — Test on any build
 
 Fifth and last part of Bomb Lab 2.

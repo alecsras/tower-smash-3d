@@ -88,6 +88,7 @@ function buildUI() {
   const cats = $('cats'); cats.innerHTML = ''; cats.style.display = mode === 'throw' ? 'flex' : 'none';
   if (mode === 'throw') { const rb = document.createElement('button'); rb.innerHTML = ico('RotateCcw', 's16') + (chal ? ' Restart' : ' Rebuild'); rb.setAttribute('aria-label', chal ? 'Restart level' : 'Rebuild the tower');
     rb.onclick = () => chal ? startChallenge(chal.def) : (clearFields(), lastDown = null, rebuild()); cats.appendChild(rb);
+    if (!chal && !lab) { const wb = document.createElement('button'); wb.id = 'walkBtn'; wb.innerHTML = ico('Footprints', 's16') + ' Walk in'; wb.setAttribute('aria-label', 'Walk in: play on foot as your character'); wb.onclick = () => footStart(); cats.appendChild(wb); }
     if (!chal) { const sp = document.createElement('i'); sp.style.cssText = 'flex:0 0 1px;background:rgba(255,255,255,.35);margin:8px 2px'; cats.appendChild(sp); } }
   if (mode === 'throw' && !chal) for (const [k, lab] of WCATS) { const b = document.createElement('button'); b.textContent = lab; b.className = k === wcat ? 'on' : ''; b.onclick = () => { if (['explosive', 'elemental', 'exotic'].includes(k)) coach('arsenal'); wcat = k; const first = Object.keys(PROJ).find(q => !PROJ[q].hidden && inCat(q)); if (first && !inCat(curProj)) curProj = first; buildUI(); $('tray').scrollLeft = 0; }; cats.appendChild(b); }
   for (const key of keys) {
@@ -118,6 +119,7 @@ function buildUI() {
   if (mode === 'throw' && !chal && screen === 'game') tipOnce('cats', 'Weapons come in types — tap Explosive, Elemental or Exotic above the tray to find them.');
 }
 function setMode(m) {
+  if (foot && m !== 'throw') footEnd();
   mode = m; drag = null; aim = null; pointers.clear();
   $('mBuild').classList.toggle('on', m === 'build'); $('mThrow').classList.toggle('on', m === 'throw');
   if (replay) stopReplay();

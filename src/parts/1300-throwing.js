@@ -10,6 +10,7 @@ const markerDot = new THREE.Mesh(new THREE.CircleGeometry(.1, 16), marker.materi
 
 const sizeF = () => SIZES[curSize][1];
 function launchOrigin() {
+  if (foot) return footHand();   // on foot, throws leave the character's hand
   const f = new THREE.Vector3(); camera.getWorldDirection(f);
   const d = 3 + sizeF() * 1.3, half = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * d;
   const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
@@ -56,7 +57,7 @@ function throwProj0(vel, target, pw) {
   else shape = { kind: 'hull', points: new Float32Array(rockData(p.r * f).v.flat()), radius: p.r * f * 1.15, vol: 4 / 3 * Math.PI * (p.r * f) ** 3 * .8 };
   let quat = new Q4();
   if (p.shape === 'box') { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), vel.clone().normalize()); quat = new Q4(q.x, q.y, q.z, q.w); }
-  const body = new P.PBody({ shape, mass: p.mass * f * f * f * curTune().mass, pos: new V3(o0.x, o0.y, o0.z), quat, fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1 });
+  const body = new P.PBody({ shape, mass: p.mass * f * f * f * curTune().mass, pos: new V3(o0.x, o0.y, o0.z), quat, fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1, noChar: true });
   body.velocity.set(vel.x, vel.y, vel.z); body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
   const o = addObj({ body, mesh: makeProjMesh(curProj, f), type: 'proj', kind: curProj, bomb: !!p.bomb, power: Math.pow(f, .8), launched: true, born: simTime, tune: TUNE });
   const projs = objs.filter(q => q.type === 'proj' && !q.gone && !q.noCap);
@@ -65,7 +66,7 @@ function throwProj0(vel, target, pw) {
 }
 function updateAim() {
   const chg = $('charge');
-  if (mode !== 'throw') { if (held) held.visible = false; traj.visible = marker.visible = false; chg.style.opacity = 0; return; }
+  if (mode !== 'throw' || foot) { if (held) held.visible = false; traj.visible = marker.visible = false; chg.style.opacity = 0; return; }
   const key = curProj + curSize;
   if (heldKey !== key) { if (held) scene.remove(held); held = makeProjMesh(curProj, PROJ[curProj].special ? .6 : Math.min(sizeF(), 1.2)); held.traverse(m => m.castShadow = false); heldKey = key; scene.add(held); }
   held.visible = !lab;   // Bomb Lab shows its own bomb, not the tray weapon

@@ -61,7 +61,7 @@ function spawnProj(kind, pos, vel, extra = {}) {
   const p = PROJ[kind] || { r: .17, mass: .8, rest: .2, shape: 'sphere' };
   const shape = p.shape === 'rock' ? { kind: 'hull', points: new Float32Array(rockData(p.r).v.flat()), radius: p.r * 1.15, vol: 4 / 3 * Math.PI * p.r ** 3 * .8 } : { kind: 'ball', r: p.r };
   const t = curTune(); vel = tuneVel(vel);
-  const body = new P.PBody({ shape, mass: p.mass * t.mass, pos: new V3(pos.x, pos.y, pos.z), fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1, ...(extra.body || {}) });
+  const body = new P.PBody({ shape, mass: p.mass * t.mass, pos: new V3(pos.x, pos.y, pos.z), fric: .5, rest: p.rest, ccd: true, ld: 0, ad: .1, noChar: true, ...(extra.body || {}) });
   body.velocity.set(vel.x, vel.y, vel.z);
   if (extra.timer && t.fuse) extra.life = t.fuse;
   if (!extra.body || !extra.body.lockRot) body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
@@ -378,6 +378,7 @@ function checkBlorbs() {
 // ---- generic challenge engine (campaign, demolition, daily, duels) ----
 // def: {title, setup(), ammo:[[kind,size,n]] | pool:{n, maxSize}, goal:'pct'|'blorb', stars:[..] (pct), onResult(res)->{msg,next,extra}, hud?}
 function startChallenge(def) {
+  if (foot) footEnd();
   dxModeNotice();
   goGame(); closeAllSheets(); paused = false; sceneIsFree = false; logAct('level ' + def.title);
   clearFields(); $('result').classList.remove('open'); $('levels').classList.remove('open');

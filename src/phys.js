@@ -35,6 +35,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
   }
   if (!wk) { await loadScript(url); engine = await self.TSEngine.start(); }
 
+  const chr = { on: false, pos: new V3(), prev: new V3(), grounded: false, vy: 0, clear: 99, r: .35, hh: .55, _step: 0, fresh: false };   // the character on foot (see api.chrStart)
   let cmds = [], nextId = 1, nextJoint = 1, nextGroup = 1, activeCount = 0, stepNo = 0, stepsTotal = 0, iters = 4;
   const stat = { ms: 0, steps: 0, lastMs: 0, worldBodies: 0, frozen: 0 };   // physics time actually spent stepping (for Mega Lab)
   let inFlight = false, owed = 0, pending = null, seq = 0;
@@ -72,7 +73,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
       const s = this.shape, p = this.position, q = this.quaternion, v = this.velocity, w = this.angularVelocity;
       this.id = nextId++; this.inWorld = true; this._sleep = !!sleeping; byId.set(this.id, this);
       cmds.push(['add', this.id, { kind: s.kind, hx: s.hx, hy: s.hy, hz: s.hz, r: s.r, hh: s.hh, points: s.points, mass: this.mass, fric: this.fric, rest: this.rest,
-        ld: this.ld, ad: this.ad, ccd: this.ccd, gs: this.gs, lockRot: this.lockRot, events: this.events, sleeping: !!sleeping, creep: this.creep, pinned: !!pinned,
+        ld: this.ld, ad: this.ad, ccd: this.ccd, gs: this.gs, lockRot: this.lockRot, noChar: !!this.noChar, events: this.events, sleeping: !!sleeping, creep: this.creep, pinned: !!pinned,
         p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], v: [v.x, v.y, v.z], w: [w.x, w.y, w.z] }]);
     }
     detach() {
@@ -123,6 +124,7 @@ export async function makePhysics({ src, worker: wantWorker }) {
       pb._sleep = false; if (pb.userData) pb.userData.mdirty = true;
     }
     if (r.active >= 0) activeCount = r.active;
+    if (r.chr && chr.on) { const c = r.chr; if (r.steps) { chr.prev.copy(chr.pos); chr._step = stepNo; } chr.pos.set(c[0], c[1], c[2]); chr.grounded = !!c[3]; chr.vy = c[4]; if (c[5] >= 0) chr.clear = c[5]; chr.fresh = true; }
     const h = r.hits;
     for (let k = 0; k < h.length; k += 3) onHit(h[k] >= 0 ? byId.get(h[k]) : undefined, h[k + 1] >= 0 ? byId.get(h[k + 1]) : undefined, h[k + 2]);
   }
@@ -157,6 +159,13 @@ export async function makePhysics({ src, worker: wantWorker }) {
     mode: wk ? 'worker' : 'main', cmdStats, stat,
     get stepNo() { return stepNo; }, get stepsTotal() { return stepsTotal; }, get activeCount() { return activeCount; }, get busy() { return inFlight; },
     bodies: () => byId.values(),
+    // the character (on foot): the game steers it, the engine keeps it out of walls. chr.pos is the capsule's centre.
+    chr,
+    chrStart(x, y, z, r, hh) { chr.on = true; chr.r = r; chr.hh = hh; chr.pos.set(x, y, z); chr.prev.set(x, y, z); chr.grounded = false; chr.vy = 0; cmds.push(['chr', x, y, z, r, hh]); },
+    chrSet(wx, wz, jump) { if (chr.on) cmds.push(['chrSet', wx, wz, jump ? 1 : 0]); },
+    chrKick(x, y, z) { if (chr.on) cmds.push(['chrKick', x, y, z]); },
+    chrCam(ox, oy, oz, dx, dy, dz, max) { if (chr.on) cmds.push(['chrCam', ox, oy, oz, dx, dy, dz, max]); },
+    chrEnd() { if (chr.on) { chr.on = false; cmds.push(['chrRm']); } },
     setBudget(n) { cmds.push(['budget', n]); },
     // everything was removed (the pad was cleared): drop the queued per-body commands and start a fresh world
     reset() {

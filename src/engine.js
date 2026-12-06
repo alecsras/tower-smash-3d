@@ -78,6 +78,7 @@ export function createEngine(RAPIER) {
     else if (d.kind === 'cone') c = RAPIER.ColliderDesc.cone(d.hh, d.r);
     else c = RAPIER.ColliderDesc.convexHull(d.points);
     c.setFriction(d.fric).setRestitution(d.rest).setMass(d.mass);
+    if (d.noChar) c.setCollisionGroups(0x0001fffd);   // the player's own shots pass through the character (group 2)
     if (d.events) c.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     return c;
   }
@@ -173,7 +174,60 @@ export function createEngine(RAPIER) {
     try { world.removeImpulseJoint(j.joint, true); } catch (e) {}
   };
 
+  // ---- the character (playing on foot): a capsule the game steers. Rapier's character controller keeps it out of
+  // walls, walks it up single blocks and over rubble without a jump, and pushes loose things out of its way. The game
+  // sends where it wants to go (chrSet); each step moves it there as far as the world allows and reports where it is.
+  const CHR_JUMP = 7.4, CHR_STEP = 1.1, CHR_SKIN = .03;   // jump: about 1.4 m high under this world's gravity
+  let chr = null;
+  function chrMake(x, y, z, r, hh) {
+    chrDrop();
+    const rb = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z));
+    const col = world.createCollider(RAPIER.ColliderDesc.capsule(hh, r).setFriction(0).setCollisionGroups(0x0002ffff), rb);
+    const ctl = world.createCharacterController(CHR_SKIN);
+    ctl.enableAutostep(CHR_STEP, .25, true); ctl.enableSnapToGround(.35); ctl.setMaxSlopeClimbAngle(55 * Math.PI / 180); ctl.setMinSlopeSlideAngle(62 * Math.PI / 180);
+    ctl.setApplyImpulsesToDynamicBodies(false);   // (it pushes rubble itself, in chrStep: the built-in push bulldozed whole walls, since blocks here are light)
+    chr = { rb, col, ctl, r, hh, wx: 0, wz: 0, vy: 0, kx: 0, ky: 0, kz: 0, jump: 0, grounded: false, air: 0, p: [x, y, z] };
+    world.updateSceneQueries();
+  }
+  function chrDrop() { if (!chr) return; try { world.removeCharacterController(chr.ctl); world.removeRigidBody(chr.rb); } catch (e) {} chr = null; }
+  function chrStep(dt) {
+    const c = chr;
+    if (c.jump > 0) { if (c.grounded || c.air < .12) { c.vy = CHR_JUMP; c.jump = 0; c.grounded = false; c.air = 1; } else c.jump -= dt; }   // a press just before landing, or just after stepping off an edge, still jumps
+    c.vy = Math.max(-55, c.vy + GRAV * dt);
+    const fade = Math.pow(.015, dt); c.kx *= fade; c.kz *= fade;
+    const wantY = (c.vy + c.ky) * dt; c.ky *= fade;
+    c.ctl.computeColliderMovement(c.col, { x: (c.wx + c.kx) * dt, y: wantY, z: (c.wz + c.kz) * dt });
+    const m = c.ctl.computedMovement(), t = c.rb.translation();
+    c.grounded = c.ctl.computedGrounded(); c.air = c.grounded ? 0 : c.air + dt;
+    if (c.grounded && c.vy < 0) c.vy = 0;
+    else if (c.vy > 0 && m.y < wantY * .4) c.vy = 0;   // hit its head
+    // The controller also steps up in the air, so a jump (1.4 m) reaches a ledge up to 2.5 m: a two-block wall, never a
+    // three-block one. Once a step has lifted it, the rest of the jump is dropped so it lands on the ledge instead of sailing over.
+    if (m.y - wantY > .25 && c.vy > 0) c.vy = 0;
+    // Small loose things (rubble, under 1 unit of mass: a 1 m block is 2 or more) are kicked along as it walks into
+    // them, even after they have settled into fixed scenery. Whole blocks are not: walking never knocks a wall down.
+    const sp = Math.hypot(c.wx, c.wz);
+    if (sp > .5) for (let i = 0, n = c.ctl.numComputedCollisions(); i < n; i++) { const hit = c.ctl.computedCollision(i), id = hit && hit.collider ? byCol.get(hit.collider.handle) : undefined;
+      const d = id !== undefined && !pinned.has(id) && !memberOf.has(id) ? descOf.get(id) : null; if (!d || !(d.mass < 1)) continue;
+      const rb = bodies.get(id); if (!rb) continue; unfreeze(id); const k = d.mass * 2.2 / sp; rb.applyImpulse({ x: c.wx * k, y: d.mass * .6, z: c.wz * k }, true); }
+    let y = t.y + m.y; if (y < c.hh + c.r) { y = c.hh + c.r + CHR_SKIN; c.vy = 0; c.grounded = true; }   // never under the ground
+    c.p[0] = t.x + m.x; c.p[1] = y; c.p[2] = t.z + m.z;
+    c.rb.setNextKinematicTranslation({ x: c.p[0], y, z: c.p[2] });
+  }
+  // how far the camera can pull back before something standing is in the way (loose, moving things don't count:
+  // a brick flying past must not yank the camera in)
+  const standing = col => { const b = col.parent(); return !!b && (b.isFixed() || b.isSleeping()); };
+  function chrClear() {
+    const c = chr.cam; if (!c) return -1;
+    const hit = world.castRay(new RAPIER.Ray({ x: chr.p[0] + c[0], y: chr.p[1] + c[1], z: chr.p[2] + c[2] }, { x: c[3], y: c[4], z: c[5] }), c[6], true, undefined, undefined, chr.col, chr.rb, standing);
+    return hit ? hit.timeOfImpact : c[6];
+  }
   const ops = {
+    chr(x, y, z, r, hh) { chrMake(x, y, z, r, hh); },                      // put the character in the world (or move it there)
+    chrSet(wx, wz, jump) { if (!chr) return; chr.wx = wx; chr.wz = wz; if (jump) chr.jump = .15; },
+    chrKick(x, y, z) { if (!chr) return; chr.kx += x; chr.kz += z; if (y > 0) { chr.vy = Math.max(chr.vy, y); chr.grounded = false; chr.air = 1; } },   // a shove (a blast, a block)
+    chrCam(ox, oy, oz, dx, dy, dz, max) { if (chr) chr.cam = [ox, oy, oz, dx, dy, dz, max]; },   // the camera's line back from the shoulder: how far is it clear?
+    chrRm() { chrDrop(); },
     add(id, d) {
       if (bodies.has(id) || memberOf.has(id)) return;
       descOf.set(id, d); make(id, d, d.p, d.q, d.v, d.w, d.pinned, d.sleeping);
@@ -202,7 +256,8 @@ export function createEngine(RAPIER) {
       try { world.free(); queue.free(); } catch (e) {}
       for (const m of [bodies, byRb, byCol, vel, still, frozen, dependents, pinned, autoCcd, joints, jointsOf, descOf, groups, memberOf]) m.clear();
       brk.length = 0; retire.length = 0; quake = null; active = 0; poseN = 0; activeGroups = 0; over = false; room = 1e9; stepCount = 0;
-      newWorld();
+      const keep = chr && [chr.p[0], chr.p[1], chr.p[2], chr.r, chr.hh]; chr = null;
+      newWorld(); if (keep) chrMake(...keep);
     },
     budget(n) { budget = n; },
     unpin(id) { unpin(id); const rb = bodies.get(id); if (rb) rb.wakeUp(); },
@@ -286,6 +341,7 @@ export function createEngine(RAPIER) {
   function stepOnce(dt, hits) {
     world.timestep = dt;
     room = budget - active;
+    if (chr) chrStep(dt);
     stepWorld(); fresh.clear();
     // impact speed uses velocities from before this step (the speed at which they met)
     queue.drainCollisionEvents((h1, h2, started) => {
@@ -356,7 +412,8 @@ export function createEngine(RAPIER) {
   function run(cmds) {
     const hits = []; let steps = 0, ms = 0; unpinnedOut = []; freedOut = []; pinnedOut.length = 0;
     for (const c of cmds) {
-      if (c[0] === 'step') { const t0 = performance.now(); for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } ms += performance.now() - t0; }
+      if (c[0] === 'step') { const t0 = performance.now(); if (chr) world.updateSceneQueries();   // (only the character asks the world where things are; once a batch is enough)
+        for (let i = 0; i < c[1]; i++) { stepOnce(c[2], hits); steps++; } ms += performance.now() - t0; }
       else { const f = ops[c[0]]; if (f) f(c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]); }
     }
     const poses = new Float32Array(poseN * POSE); let k = 0;
@@ -373,7 +430,7 @@ export function createEngine(RAPIER) {
       poses[k++] = id; poses[k++] = t.x; poses[k++] = t.y; poses[k++] = t.z; poses[k++] = r.x; poses[k++] = r.y; poses[k++] = r.z; poses[k++] = r.w;
       poses[k++] = v.x; poses[k++] = v.y; poses[k++] = v.z; poses[k++] = w.x; poses[k++] = w.y; poses[k++] = w.z;
     });
-    return { poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps, ms, bodies: bodies.size, frozen: frozen.size, pinned: pinned.size, groups: groups.size, ag: activeGroups, unpinned: unpinnedOut.length ? Int32Array.from(unpinnedOut) : null, freed: freedOut.length ? Int32Array.from(freedOut) : null, pinnedNew: pinnedOut.length ? Int32Array.from(pinnedOut) : null, colliders: poseN };
+    return { chr: chr ? [chr.p[0], chr.p[1], chr.p[2], chr.grounded ? 1 : 0, chr.vy, steps ? chrClear() : -1] : null, poses: k === poses.length ? poses : poses.slice(0, k), hits: new Float32Array(hits), active: steps ? active : -1, steps, ms, bodies: bodies.size, frozen: frozen.size, pinned: pinned.size, groups: groups.size, ag: activeGroups, unpinned: unpinnedOut.length ? Int32Array.from(unpinnedOut) : null, freed: freedOut.length ? Int32Array.from(freedOut) : null, pinnedNew: pinnedOut.length ? Int32Array.from(pinnedOut) : null, colliders: poseN };
   }
   return { run };
 }

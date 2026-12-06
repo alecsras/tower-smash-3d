@@ -327,6 +327,7 @@ function labPreShow() {
   lab.pre.position.copy(b.pos); lab.pre.userData.R = R; scene.add(lab.pre);
 }
 function startLab(chIdx = lab ? lab.ch : 0) {
+  if (foot) footEnd();
   if (chal) exitChallenge(); if (eng) endEng();
   goGame(); closeAllSheets(); paused = false; sceneIsFree = false; clearFields();
   LABS.cur = labNorm(LABS.cur);

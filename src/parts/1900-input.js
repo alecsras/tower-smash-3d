@@ -4,6 +4,7 @@ let drag = null, pinch = null;
 cv.addEventListener('pointerdown', e => {
   initAudio();
   if (replay) { stopReplay(); return; }
+  if (foot) { try { cv.setPointerCapture(e.pointerId); } catch (_) {} footPointerDown(e); return; }
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   if (pointers.size === 1) {
@@ -17,6 +18,7 @@ cv.addEventListener('pointerdown', e => {
 });
 function pinchState() { const [a, b] = [...pointers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
 cv.addEventListener('pointermove', e => {
+  if (foot) { footPointerMove(e); return; }
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch) {
@@ -40,6 +42,7 @@ cv.addEventListener('pointermove', e => {
   drag.lx = drag.cx; drag.ly = drag.cy;
 });
 function endPointer(e, cancel) {
+  if (foot) { footPointerUp(e); return; }
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch = null;
   if (!drag || e.pointerId !== drag.id) return;
@@ -54,6 +57,6 @@ function endPointer(e, cancel) {
 }
 cv.addEventListener('pointerup', e => endPointer(e, false));
 cv.addEventListener('pointercancel', e => endPointer(e, true));
-cv.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY > 0 ? 1.1 : .9); }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (foot) return; zoom(e.deltaY > 0 ? 1.1 : .9); }, { passive: false });
 document.addEventListener('gesturestart', e => e.preventDefault());
 

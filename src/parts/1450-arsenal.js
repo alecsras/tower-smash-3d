@@ -35,7 +35,7 @@ function sphereMesh(r, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(
 function spawnBody(kind, shape, mass, pos, vel, mesh, extra = {}, bodyOpts = {}) {
   const t = curTune(); vel = tuneVel(vel);
   if (extra.timer && t.fuse) extra = { ...extra, life: t.fuse };
-  const body = new P.PBody({ shape, mass: mass * t.mass, pos: toV3(pos), fric: .5, rest: .1, ccd: true, ld: 0, ad: .1, ...bodyOpts });
+  const body = new P.PBody({ shape, mass: mass * t.mass, pos: toV3(pos), fric: .5, rest: .1, ccd: true, ld: 0, ad: .1, noChar: true, ...bodyOpts });
   body.velocity.set(vel.x, vel.y, vel.z);
   return addObj({ body, mesh, type: 'proj', kind, launched: true, born: simTime, noCap: true, ...extra, tune: TUNE || undefined });
 }

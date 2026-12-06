@@ -6,8 +6,8 @@ $('camFit').onclick = () => { follow = null; homeTarget = null; fitView(); };
 $('camFollow').onclick = () => setFollow(!followOn); $('camFollow').classList.toggle('on', followOn);
 $('camFree').onclick = () => setFree(!freeCam);
 // called after anything is launched / blows up
-function followShot(o) { if (!followOn || mode !== 'throw' || replay) return; if (!homeTarget) homeTarget = cam.target.clone(); follow = { o, t0: simTime, until: simTime + 3.2 }; }
-function followBoom(c) { if (!followOn || mode !== 'throw' || replay || !homeTarget) return; follow = { p: new THREE.Vector3(c.x, Math.max(1.5, c.y), c.z), t0: simTime, until: simTime + 1.6 }; }
+function followShot(o) { if (!followOn || mode !== 'throw' || replay || foot) return; if (!homeTarget) homeTarget = cam.target.clone(); follow = { o, t0: simTime, until: simTime + 3.2 }; }
+function followBoom(c) { if (!followOn || mode !== 'throw' || replay || !homeTarget || foot) return; follow = { p: new THREE.Vector3(c.x, Math.max(1.5, c.y), c.z), t0: simTime, until: simTime + 1.6 }; }
 function updateFollow() {
   if (!follow) { if (homeTarget && !cam.tTarget) { cam.tTarget = homeTarget; homeTarget = null; } return; }
   if (simTime > follow.until || (follow.o && follow.o.gone && !follow.p)) { follow = null; return; }

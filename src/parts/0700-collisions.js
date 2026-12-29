@@ -96,7 +96,7 @@ function handleHit(o, other, impact) {
 }
 
 function shatter(o) {
-  if (o.gone) return;
+  if (o.gone || !breaksOn()) return;
   const p = o.body.position.clone(), v = o.body.velocity.clone(), sc = Math.cbrt(specVolume(o.spec));
   removeObj(o);
   const over = gOverBudget(), shards = over ? [] : objs.filter(q => q.type === 'shard' && !q.gone);

@@ -58,7 +58,7 @@ Explosions now leave shockwave rings and scorch marks, and come in fire, plasma,
 - **🪙 Coins and shop:** earn coins by smashing, popping Blorbs, earning stars and playing the daily. Special weapons unlock with coins, or turn on Sandbox mode to unlock everything.
 
 ## Destruction
-- **Cracking:** hard hits and explosions split wood, stone, concrete and marble into real physical chunks.
+- **Cracking:** hard hits and explosions split wood, stone, concrete and marble into four equal smaller blocks. Turn off **Blocks break apart** (Settings or the destruction dials) to keep every block whole on big builds.
 - **Fire:** explosions, Firebombs, meteors and nukes ignite wood. Fire spreads to neighbours, chars blocks, and charred blocks crumble.
 - **🎬 Instant replay:** records the last ~7 s and plays it back in slow motion with a cinematic orbiting camera. **Replay + save clip** records it to a video file.
 - **Glow:** a High-quality graphics setting (in the shop) adds glow to fire, explosions and night windows.

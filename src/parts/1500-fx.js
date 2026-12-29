@@ -1,21 +1,23 @@
 // ================= fracture, fire, replay, glow =================
-// ---- fracture: hard hits split boxes into real physical chunks ----
+// ---- fracture: hard hits split a box into four equal smaller boxes ----
 const FRACT = { wood: 13, stone: 17, concrete: 16, marble: 15, sand: 11, lacquer: 12, roof: 11, gold: 24, brick: 12, obsidian: 30, steel: 60, rubber: 99 };
 const MAT_DUST = { wood: [.62, .42, .22], stone: [.6, .62, .65], concrete: [.72, .72, .72], marble: [.9, .88, .84], sand: [.85, .72, .48], lacquer: [.6, .18, .12], roof: [.7, .3, .2], gold: [1, .8, .3], brick: [.7, .32, .22], obsidian: [.2, .12, .28], steel: [.6, .64, .7], rubber: [1, .4, .7], ice: [.85, .95, 1], crystal: [.85, .6, 1] };
 let pendingFracture = new Set();
-const canFracture = o => o.type === 'block' && !o.gone && o.spec && o.spec.shape === 'box' && FRACT[o.mat] && specVolume(o.spec) > .2;
-function splitBox(size, off, depth, maxDepth) {
-  if (depth >= maxDepth || size[0] * size[1] * size[2] < .14) return [[size, off]];
-  const ax = size.indexOf(Math.max(...size)), r = rand(.38, .62);
-  const a = size.slice(), b = size.slice(); a[ax] = size[ax] * r; b[ax] = size[ax] * (1 - r);
-  const oa = off.slice(), ob = off.slice(); oa[ax] -= size[ax] / 2 - a[ax] / 2; ob[ax] += size[ax] / 2 - b[ax] / 2;
-  return [...splitBox(a, oa, depth + 1, maxDepth), ...splitBox(b, ob, depth + 1, maxDepth)];
+// A piece of a broken block breaks again only if it is still big (a slab or a long beam), so one hit on a 1 m block
+// leaves four pieces, not a pile of crumbs. A high Shatter dial breaks the pieces too.
+const canFracture = o => o.type === 'block' && !o.gone && o.spec && o.spec.shape === 'box' && FRACT[o.mat] && specVolume(o.spec) > (o.chunk && dx(null).shatter < 2 ? .3 : .2) && breaksOn();
+// four equal boxes: halve the longest side, then the longest side of the halves (a cube goes 2 × 2, a long beam in a row)
+function quarterBox(d) {
+  const size = d.slice(), cut = [1, 1, 1];
+  for (let i = 0; i < 2; i++) { const m = Math.max(...size), ax = size.findIndex(v => v > m - 1e-6); size[ax] /= 2; cut[ax] *= 2; }
+  const out = [], at = (i, n, s) => (i - (n - 1) / 2) * s;
+  for (let x = 0; x < cut[0]; x++) for (let y = 0; y < cut[1]; y++) for (let z = 0; z < cut[2]; z++) out.push([size, [at(x, cut[0], size[0]), at(y, cut[1], size[1]), at(z, cut[2], size[2])]]);
+  return out;
 }
 function fracture(o) {
   if (!canFracture(o) || objs.length > 15000 || gOverBudget()) return;   // over the body budget a mega build keeps blocks whole
-  // split into fewer, bigger chunks when thousands of bodies are already moving (same look, far less physics)
-  const vol = specVolume(o.spec), busy = P.activeCount, depth = busy > 5000 ? 1 : busy > 2500 ? (vol > 1.5 ? 2 : 1) : (vol > 1.5 ? 3 : 2);
-  const parts = splitBox(o.spec.d.slice(), [0, 0, 0], 0, depth + (dx(null).shatter >= 2 && busy < 2500 ? 1 : 0));
+  if (P.activeCount > 5000) return;   // thousands already moving: the rest stay whole
+  const parts = quarterBox(o.spec.d);
   const p = o.body.position.clone(), q = o.body.quaternion.clone(), v = o.body.velocity.clone(), { tint, charred, mat } = o;
   removeObj(o);
   for (const [sz, off] of parts) {
@@ -23,7 +25,7 @@ function fracture(o) {
     const body = new P.PBody({ shape: { kind: 'box', hx: s[0] / 2, hy: s[1] / 2, hz: s[2] / 2 }, density: DENS[mat], pos: new V3(p.x + wo.x, p.y + wo.y, p.z + wo.z), quat: q.clone() });
     body.velocity.set(v.x + wo.x / ol * kick, v.y + wo.y / ol * kick + .5, v.z + wo.z / ol * kick);
     body.angularVelocity.set(rand(-3, 3), rand(-3, 3), rand(-3, 3));
-    const spec = Bx(mat, s[0], s[1], s[2]); spec.chunk = Math.floor(Math.random() * 4);   // drawn as jagged rubble
+    const spec = Bx(mat, s[0], s[1], s[2]);
     addObj({ body, spec, sc: spec.d, type: 'block', mat, chunk: true, tint, charred, cdirty: !!tint }); chunkCount++;
   }
   const c = MAT_DUST[mat] || [.6, .6, .6];

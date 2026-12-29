@@ -126,6 +126,7 @@ function openSettings() {
   { const S = dxSave(), p = DX_PRESET[S.preset], r = document.createElement('div'); r.className = 'setrow';
     r.appendChild(mkBtn('SlidersHorizontal', `Destruction dials: ${p ? p[1] : 'Custom'}`, () => { $('settings').classList.remove('open'); openDx(); }, { cls: 'btn secondary' })); B.appendChild(r);
     B.insertAdjacentHTML('beforeend', '<div class="sub" style="margin:0 2px">Make explosions bigger, shots faster and blocks easier to shatter. Applies in free play; levels, dailies and duels always use standard rules. Press and hold any weapon to tune it on its own.</div>'); }
+  breakToggle(B, 'breakChk');
   megaSettingsSection(B, lab);
   lab('Art style');
   { const s = document.createElement('div'); s.className = 'segtabs';

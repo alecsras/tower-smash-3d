@@ -251,7 +251,7 @@ function footHammerLand() {
   footHammer(q, footDir(), t.p);
 }
 function footHammer(q, d, at) {
-  const need = HAMMER[q.mat] == null ? 2 : HAMMER[q.mat]; q.ham = (q.ham || 0) + 1;
+  const need = !breaksOn() ? 0 : HAMMER[q.mat] == null ? 2 : HAMMER[q.mat]; q.ham = (q.ham || 0) + 1;
   const rgb = HAM_DUST[q.mat] || [.75, .75, .72], col = { r: rgb[0], g: rgb[1], b: rgb[2] };
   for (let i = 0; i < 7; i++) spawnP(at.x, at.y, at.z, -d.x * 2 + rand(-2, 2), rand(.5, 3.5), -d.z * 2 + rand(-2, 2), .45, [col.r, col.g, col.b], .09, -9, 0);
   shake = Math.max(shake, .12); haptic(12); if (q.mat === 'glass' || q.mat === 'ice' || q.mat === 'crystal') snd.tink(2); else snd.thud ? snd.thud(.7) : snd.tink(1);

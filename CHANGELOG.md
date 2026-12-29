@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0 — Blocks break in four
+
+- **Blocks split into four equal smaller blocks.** A hard hit used to turn a block into uneven, jagged chunks that looked like rocks. Now it splits into four equal pieces with straight edges and the same material: a cube goes two by two, a long beam in a row. Pieces of a 1 m block do not break again (unless the Shatter dial is ×2 or more); pieces of big slabs still can. Glass, ice and crystal still shatter into shards.
+- **"Blocks break apart" switch.** In Settings and at the top of the destruction dials. Off, hits and blasts still knock blocks around but every block stays whole, glass included, so a big build never gains extra pieces to simulate. TNT still explodes. Levels, dailies and duels always break, like the other dials.
+
 ## 0.26.0 — Your character
 
 Character mode, parts 3 and 4 of 4, and its first release: it includes 0.25.0 below.

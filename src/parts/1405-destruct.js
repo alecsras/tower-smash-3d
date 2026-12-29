@@ -9,7 +9,7 @@ const DX_DIALS = [   // key, label, help, min, max, step
   ['radius', 'Blast radius', 'How far explosions reach', .5, 3, .1],
   ['speed', 'Launch speed', 'How fast every shot flies', .5, 4, .1],
   ['mass', 'Projectile weight', 'How heavy every shot is (blocks stay the same)', .5, 10, .5],
-  ['shatter', 'Shatter', 'How easily blocks break into rubble', .25, 4, .25],
+  ['shatter', 'Shatter', 'How easily blocks break into smaller ones', .25, 4, .25],
   ['lift', 'Debris lift', 'How much blasts throw things up instead of out', 0, 2, .1],
   ['chain', 'Chain reactions', 'How far TNT and barrels set each other off', .5, 3, .25]
 ];
@@ -45,6 +45,14 @@ function dialsActive() {
   if (typeof eng !== 'undefined' && eng) return false;
   if (typeof lab !== 'undefined' && lab && !dxSave().useInLab) return false;
   return true;
+}
+// "Blocks break apart" off: hits and blasts still knock blocks around, but every block stays in one piece, so a big
+// build never grows extra pieces to simulate. Ranked modes always break, like the dials.
+const breaksOn = () => SAVE.breakApart !== false || !dialsActive();
+const BREAK_HELP = 'Hard hits split a block into 4 smaller ones and shatter glass. Turn it off to keep blocks whole, so big builds run smoother.';
+function breakToggle(parent, id) {
+  const l = document.createElement('label'); l.className = 'tog'; l.innerHTML = `<input type="checkbox" id="${id}"${SAVE.breakApart !== false ? ' checked' : ''}><span><b>Blocks break apart</b><small>${BREAK_HELP}</small></span>`;
+  l.querySelector('input').onchange = e => { SAVE.breakApart = e.target.checked; persist(); logAct('break apart ' + (SAVE.breakApart ? 'on' : 'off')); }; parent.appendChild(l);
 }
 const dxCache = new Map();
 function dx(kind) {
@@ -142,6 +150,7 @@ function openDx() {
   for (const [id, name, em, v] of DX_PRESETS) { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (S.preset === id ? ' on' : ''); b.textContent = `${em} ${name}`;
     b.onclick = () => { S.global = { ...v }; S.preset = id; dxChanged(); logAct('dx preset ' + id); if (id === 'ludicrous') snd.rumble(); else snd.tink(1); openDx(); }; chips.appendChild(b); }
   if (S.preset === 'custom') { const c = document.createElement('span'); c.className = 'chip on'; c.textContent = '🎛️ Custom'; chips.appendChild(c); }
+  breakToggle(B, 'dxBreakChk');
   for (const [k, label, help, min, max, step] of DX_DIALS) dxSlider(B, k, label, help, min, max, step, S.global[k], (v, done) => {
     S.global[k] = v; S.preset = dxPresetOf(S.global); dxCache.clear();
     if (k === 'power' && done) tone(300 + v * 90, 360 + v * 110, .12, .08);

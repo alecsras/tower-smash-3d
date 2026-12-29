@@ -71,7 +71,7 @@ def('sawblade', { label: 'Saw Blade', cat: 'kinetic', price: 190, emoji: '🪚',
     timed(3, (k, dt) => { p.addScaledVector(dir, 16 * dt); m.position.copy(p); m.rotation.y += dt * 40;
       if (Math.random() < .8) spawnP(p.x, p.y, p.z, rand(-4, 4), rand(0, 3), rand(-4, 4), .3, [1, .8, .4], .12, -8, 0); },
     { every: .05, tick() { for (const o of nearObjs(p, 2, isBlock)) { if (Math.abs(o.body.position.y - p.y) > .7) continue; cut++;
-        if (canFracture(o)) pendingFracture.add(o); else vaporize(o, MAT_DUST[o.mat] || [.7, .7, .7], 3); push(o, dir.x * 3, .5, dir.z * 3); } if (cut) snd.crack(); },
+        if (canFracture(o)) pendingFracture.add(o); else if (breaksOn()) vaporize(o, MAT_DUST[o.mat] || [.7, .7, .7], 3); push(o, dir.x * 3, .5, dir.z * 3); } if (cut) snd.crack(); },
       end() { dropMesh(m); if (cut) toast(`🪚 Sliced ${cut}`); }, kill() { dropMesh(m); } });
     noise(3, 'bandpass', 2400, .2, 3);
   } });
